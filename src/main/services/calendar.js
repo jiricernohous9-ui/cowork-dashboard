@@ -6,7 +6,15 @@ import { google } from 'googleapis';
 const CONFIG_DIR = path.join(os.homedir(), '.config', 'cowork-dashboard');
 const CREDENTIALS_FILE = path.join(CONFIG_DIR, 'credentials.json');
 const TOKEN_FILE = path.join(CONFIG_DIR, 'token.json');
-const SCOPES = ['https://www.googleapis.com/auth/calendar.readonly'];
+
+// Include write scope so we can create/delete deadline events
+const SCOPES = [
+  'https://www.googleapis.com/auth/calendar',
+  'https://www.googleapis.com/auth/calendar.readonly',
+];
+
+// GCal color IDs by priority
+const PRIORITY_COLORS = { urgent: '11', high: '5', normal: '8' };
 
 let cachedEvents = null;
 let cacheExpiry = 0;
@@ -16,7 +24,7 @@ async function loadOAuth() {
   let creds;
   try {
     creds = JSON.parse(await fs.readFile(CREDENTIALS_FILE, 'utf8'));
-  } catch (err) {
+  } catch {
     throw new Error('NO_CREDENTIALS');
   }
   const { client_id, client_secret, redirect_uris } = creds.installed || creds.web;
@@ -73,4 +81,76 @@ export async function todayEvents() {
   }));
   cacheExpiry = Date.now() + CACHE_TTL_MS;
   return cachedEvents;
+}
+
+// Returns events for the next `days` days (for Deadlines view)
+export async function upcomingEvents(days = 30) {
+  const { oAuth2, hasToken } = await loadOAuth();
+  if (!hasToken) return [];
+  const calendar = google.calendar({ version: 'v3', auth: oAuth2 });
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const end = new Date(start); end.setDate(end.getDate() + days);
+  const res = await calendar.events.list({
+    calendarId: 'primary',
+    timeMin: start.toISOString(),
+    timeMax: end.toISOString(),
+    singleEvents: true,
+    orderBy: 'startTime',
+  });
+  return (res.data.items || []).map(e => ({
+    id: e.id,
+    summary: e.summary || '(bez názvu)',
+    start: e.start?.dateTime || e.start?.date,
+    isAllDay: !!e.start?.date && !e.start?.dateTime,
+    // Mark events created by this app
+    isOwned: !!e.extendedProperties?.private?.coworkDashboardId,
+  }));
+}
+
+// Creates an all-day GCal event for a deadline. Returns the GCal event ID.
+// Returns null silently if not connected or no credentials.
+export async function createDeadlineEvent({ id, title, date, area, priority = 'normal', areaLabel = '' }) {
+  let oAuth2, hasToken;
+  try {
+    ({ oAuth2, hasToken } = await loadOAuth());
+  } catch {
+    return null; // NO_CREDENTIALS — silent
+  }
+  if (!hasToken) return null;
+
+  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
+  const summary = areaLabel ? `${areaLabel} ${title}` : title;
+  try {
+    const res = await cal.events.insert({
+      calendarId: 'primary',
+      requestBody: {
+        summary,
+        start: { date },
+        end: { date },
+        colorId: PRIORITY_COLORS[priority] || '8',
+        extendedProperties: { private: { coworkDashboardId: id } },
+      },
+    });
+    return res.data.id;
+  } catch {
+    return null; // Silently fail (e.g. insufficient scope on old token)
+  }
+}
+
+// Deletes a GCal event created by this app. Silent on failure.
+export async function deleteDeadlineEvent(gcalEventId) {
+  if (!gcalEventId) return;
+  let oAuth2, hasToken;
+  try {
+    ({ oAuth2, hasToken } = await loadOAuth());
+  } catch {
+    return;
+  }
+  if (!hasToken) return;
+  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
+  try {
+    await cal.events.delete({ calendarId: 'primary', eventId: gcalEventId });
+  } catch {
+    // Ignore 410 (already deleted) and other errors
+  }
 }

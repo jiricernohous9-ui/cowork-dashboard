@@ -27,10 +27,13 @@ contextBridge.exposeInMainWorld('api', {
     save: (cfg) => invoke('config:save', cfg),
   },
   calendar: {
-    isConnected: () => invoke('calendar:isConnected'),
-    getAuthUrl:  () => invoke('calendar:getAuthUrl'),
-    saveCode:    (code) => invoke('calendar:saveCode', code),
-    todayEvents: () => invoke('calendar:todayEvents'),
+    isConnected:         () => invoke('calendar:isConnected'),
+    getAuthUrl:          () => invoke('calendar:getAuthUrl'),
+    saveCode:            (code) => invoke('calendar:saveCode', code),
+    todayEvents:         () => invoke('calendar:todayEvents'),
+    upcomingEvents:      (days) => invoke('calendar:upcomingEvents', days),
+    createDeadlineEvent: (data) => invoke('calendar:createDeadlineEvent', data),
+    deleteDeadlineEvent: (id)   => invoke('calendar:deleteDeadlineEvent', id),
   },
   system: {
     firstRun: () => invoke('system:firstRun'),
