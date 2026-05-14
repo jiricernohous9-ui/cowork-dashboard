@@ -29,7 +29,7 @@
   background: var(--bg-card); border-radius: 9px;
   padding: 11px; margin-bottom: 8px; cursor: grab; font-size: 13px;
 }
-.reminder-card:hover { background: #333335; }
+.reminder-card:hover { background: var(--bg-item); }
 .reminder-card:last-child { margin-bottom: 0; }
 .reminder-card.done { opacity: 0.4; }
 .reminder-card.done .reminder-card__title { text-decoration: line-through; color: var(--text-muted); }
