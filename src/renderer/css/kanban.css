@@ -1,0 +1,42 @@
+.kanban__topbar {
+  display: flex; gap: 8px; margin-bottom: 12px; align-items: center;
+}
+.kanban__topbar .input { flex: 1; }
+
+.kanban__filters {
+  display: flex; gap: 6px; margin-bottom: 16px; flex-wrap: wrap;
+}
+.chip {
+  padding: 4px 10px; border-radius: 12px; border: 1px solid #cbd5e1;
+  font-size: 12px; background: white; cursor: pointer;
+}
+.chip.is-active { background: #e0e7ff; color: #3730a3; border-color: #c7d2fe; }
+
+.kanban__cols {
+  display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px;
+}
+.kanban__col {
+  background: #f1f5f9; border-radius: 8px; padding: 10px; min-height: 200px;
+}
+.kanban__col--doing { background: #fef3c7; }
+.kanban__col--done  { background: #dcfce7; }
+.kanban__col-header {
+  display: flex; justify-content: space-between; margin-bottom: 8px;
+  font-weight: 600; font-size: 13px;
+}
+
+.reminder-card {
+  background: white; border-radius: 6px; padding: 8px 10px;
+  margin-bottom: 6px; cursor: grab; border-left: 3px solid #94a3b8;
+  font-size: 13px;
+}
+.reminder-card[data-urgency="red"]    { border-left-color: #dc2626; }
+.reminder-card[data-urgency="yellow"] { border-left-color: #f59e0b; }
+.reminder-card[data-urgency="green"]  { border-left-color: #10b981; }
+.reminder-card[data-urgency="overdue"]{ border-left-color: #991b1b; background: #fef2f2; }
+.reminder-card.done { opacity: 0.6; }
+.reminder-card.done .reminder-card__title { text-decoration: line-through; }
+.reminder-card__title { font-weight: 600; margin-bottom: 4px; }
+.reminder-card__meta {
+  display: flex; justify-content: space-between; font-size: 11px; color: #64748b;
+}
