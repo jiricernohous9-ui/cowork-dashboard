@@ -61,12 +61,12 @@ function noteCard(note, areas) {
   card.innerHTML = `
     <div style="display:flex;justify-content:space-between">
       <strong>${escapeHtml(note.title || '(bez názvu)')}</strong>
-      <span style="color:#64748b;font-size:11px">${fmtDate(note.created)}</span>
+      <span style="color:var(--text-dimmed);font-size:11px">${fmtDate(note.created)}</span>
     </div>
-    <div style="color:#475569;font-size:12px;margin-top:4px">${escapeHtml(preview(note.body))}</div>
+    <div style="color:var(--text-secondary);font-size:12px;margin-top:4px">${escapeHtml(preview(note.body))}</div>
     <div style="margin-top:6px;display:flex;gap:6px">
-      ${area ? `<span style="font-size:11px;color:#64748b">${area.label}</span>` : ''}
-      ${(note.tags || []).map(t => `<span style="font-size:11px;color:#3730a3;background:#e0e7ff;padding:1px 6px;border-radius:8px">${escapeHtml(t)}</span>`).join('')}
+      ${area ? `<span style="font-size:11px;color:var(--text-muted)">${area.label}</span>` : ''}
+      ${(note.tags || []).map(t => `<span style="font-size:11px;color:var(--cal-blue);background:rgba(10,132,255,0.12);padding:1px 6px;border-radius:8px">${escapeHtml(t)}</span>`).join('')}
     </div>
   `;
   card.addEventListener('click', async () => {
@@ -128,7 +128,7 @@ export function renderNotes(root) {
       if (group.length === 0) continue;
       const section = document.createElement('section');
       section.style.marginBottom = '18px';
-      section.innerHTML = `<h3 style="font-size:14px;color:#475569;margin:0 0 8px 0">${area.label} (${group.length})</h3>`;
+      section.innerHTML = `<h3 style="font-size:14px;color:var(--text-muted);margin:0 0 8px 0">${area.label} (${group.length})</h3>`;
       for (const n of group) section.appendChild(noteCard(n, areas));
       listEl.appendChild(section);
     }

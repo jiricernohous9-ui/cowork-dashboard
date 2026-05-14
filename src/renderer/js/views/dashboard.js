@@ -2,9 +2,17 @@ import { state, refreshAll } from '../state.js';
 import { navigate } from '../router.js';
 import { toast } from '../components/toast.js';
 
-function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c])); }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
 function daysUntil(iso, today) {
   return Math.round((new Date(iso + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86_400_000);
+}
+
+function urgencyBadgeClass(days) {
+  if (days <= 1) return 'badge--red';
+  if (days <= 7) return 'badge--yellow';
+  return 'badge--green';
 }
 
 function urgentItems() {
@@ -13,11 +21,12 @@ function urgentItems() {
   for (const r of reminders) {
     if (!r.deadline || r.status === 'done') continue;
     const d = daysUntil(r.deadline, todayIso);
-    if (d <= 1) u.push({ type: 'reminder', title: r.title, date: r.deadline, days: d });
+    if (d <= 1) u.push({ title: r.title, date: r.deadline, days: d });
   }
   for (const d of deadliny) {
+    if (!d.date) continue;
     const days = daysUntil(d.date, todayIso);
-    if (days <= 1) u.push({ type: 'deadline', title: d.title, date: d.date, days });
+    if (days <= 1) u.push({ title: d.title, date: d.date, days });
   }
   return u.sort((a, b) => a.days - b.days);
 }
@@ -28,33 +37,20 @@ function top3() {
   const todayTodo = reminders.filter(r => r.status === 'todo' && r.deadline === todayIso);
   const result = [...doing, ...todayTodo].slice(0, 3);
   if (result.length < 3) {
-    const more = reminders.filter(r => r.status === 'todo' && r.deadline && daysUntil(r.deadline, todayIso) >= 0 && !result.includes(r))
+    const more = reminders
+      .filter(r => r.status === 'todo' && r.deadline && daysUntil(r.deadline, todayIso) >= 0 && !result.includes(r))
       .sort((a, b) => a.deadline.localeCompare(b.deadline));
     result.push(...more.slice(0, 3 - result.length));
   }
   return result;
 }
 
-function thisWeek() {
-  const { reminders, deadliny, todayIso } = state;
-  const items = [];
-  for (const r of reminders) {
-    if (!r.deadline || r.status === 'done') continue;
-    const d = daysUntil(r.deadline, todayIso);
-    if (d >= 0 && d <= 7) items.push({ title: r.title, date: r.deadline, days: d, area: r.area });
-  }
-  for (const d of deadliny) {
-    const days = daysUntil(d.date, todayIso);
-    if (days >= 0 && days <= 7) items.push({ title: d.title, date: d.date, days, area: d.area });
-  }
-  return items.sort((a, b) => a.days - b.days);
-}
-
 function areaSummary(area) {
   const { reminders, deadliny } = state;
-  const remCount = reminders.filter(r => r.area === area.key && r.status !== 'done').length;
-  const ddlCount = deadliny.filter(d => d.area === area.key).length;
-  return { remCount, ddlCount };
+  return {
+    remCount: reminders.filter(r => r.area === area.key && r.status !== 'done').length,
+    ddlCount: deadliny.filter(d => d.area === area.key).length,
+  };
 }
 
 export async function renderDashboard(root) {
@@ -62,79 +58,125 @@ export async function renderDashboard(root) {
   const areas = config.areas;
   const urgent = urgentItems();
   const top = top3();
-  const week = thisWeek();
 
   root.innerHTML = `
-    <div style="display:grid;grid-template-columns:2fr 1fr;gap:16px">
-      <div>
-        ${urgent.length ? `
-          <div class="card" style="background:#fee2e2;border-left:4px solid #dc2626">
-            <strong style="color:#991b1b">⚠ Urgent — dnes / zítra</strong>
-            <ul style="margin-top:6px">
-              ${urgent.map(u => `<li style="color:#7f1d1d">${u.days === 0 ? 'Dnes' : 'Zítra'}: ${escapeHtml(u.title)}</li>`).join('')}
-            </ul>
-          </div>
-        ` : ''}
-
-        <div class="card" style="margin-top:12px">
-          <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">🎯 Top 3 dnes</p>
-          ${top.length ? `<ol style="padding-left:20px;margin:0">${top.map(r => `<li style="padding:3px 0">${escapeHtml(r.title)}</li>`).join('')}</ol>` : '<div style="color:#94a3b8;font-style:italic">Nic na dnes</div>'}
-        </div>
-
-        <div class="card" style="margin-top:12px">
-          <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">📅 Tento týden</p>
-          ${week.length ? `<table style="width:100%;font-size:13px">${week.map(w => `<tr><td>${w.days === 0 ? '🔴' : w.days === 1 ? '🟠' : '🟡'} ${w.date} ${escapeHtml(w.title)}</td><td style="text-align:right;color:#64748b">${w.days === 0 ? 'dnes' : `za ${w.days}d`}</td></tr>`).join('')}</table>` : '<div style="color:#94a3b8;font-style:italic">Nic v tomto týdnu</div>'}
-        </div>
-
-        <div class="card" style="margin-top:12px">
-          <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">🗂 Oblasti</p>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px" id="d-areas"></div>
-        </div>
-      </div>
-
-      <aside>
-        <div class="card">
-          <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">✏️ Rychlá poznámka</p>
-          <input class="input" id="d-quick" placeholder="Zapiš a Enter..." style="width:100%">
-          <div style="font-size:10px;color:#94a3b8;margin-top:4px">Uloží se s area auto-detekcí</div>
-        </div>
-
-        <div class="card" style="margin-top:12px">
-          <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">📋 Doing teď</p>
-          <div id="d-doing"></div>
-        </div>
-
-        <div class="card" style="margin-top:12px">
-          <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">🗓 Dnes v kalendáři</p>
-          <div id="d-cal"></div>
-        </div>
-      </aside>
+    <div style="display:grid;grid-template-columns:3fr 2fr;gap:20px">
+      <div id="dash-left"></div>
+      <div id="dash-right"></div>
     </div>
   `;
 
-  const areasEl = root.querySelector('#d-areas');
+  const left = root.querySelector('#dash-left');
+  const right = root.querySelector('#dash-right');
+
+  // ── Urgent banner ──
+  if (urgent.length) {
+    const banner = document.createElement('div');
+    banner.style.cssText = 'background:rgba(255,69,58,0.1);border:1px solid rgba(255,69,58,0.2);border-radius:11px;padding:14px 18px;margin-bottom:20px;display:flex;align-items:center;gap:12px';
+    banner.innerHTML = `
+      <span style="font-size:20px">🔴</span>
+      <div>
+        <div style="color:var(--urgency-red);font-size:14px;font-weight:600;margin-bottom:4px">${urgent.length} ${urgent.length === 1 ? 'úkol je' : 'úkoly jsou'} dnes urgentní</div>
+        <div style="color:var(--text-muted);font-size:13px">${urgent.map(u => escapeHtml(u.title)).join(' · ')}</div>
+      </div>
+    `;
+    left.appendChild(banner);
+  }
+
+  // ── Top 3 ──
+  const top3Section = document.createElement('div');
+  top3Section.style.marginBottom = '18px';
+  top3Section.innerHTML = '<div class="section-label">TOP 3 DNES</div>';
+  const top3Card = document.createElement('div');
+  top3Card.className = 'card';
+  top3Card.style.cssText = 'padding:0;overflow:hidden';
+  if (top.length) {
+    top.forEach((r, i) => {
+      const days = r.deadline ? daysUntil(r.deadline, todayIso) : null;
+      const row = document.createElement('div');
+      row.style.cssText = `padding:13px 16px;${i < top.length - 1 ? 'border-bottom:1px solid var(--border-item);' : ''}display:flex;align-items:center;gap:12px`;
+      row.innerHTML = `
+        ${days !== null ? `<span class="badge ${urgencyBadgeClass(days)}" style="flex-shrink:0">${days === 0 ? 'dnes' : days === 1 ? 'zítra' : escapeHtml(r.deadline)}</span>` : ''}
+        <div>
+          <div style="color:var(--text-primary);font-size:14px;font-weight:500">${escapeHtml(r.title)}</div>
+          ${r.area ? `<div style="color:var(--text-dimmed);font-size:12px;margin-top:1px">${escapeHtml(areas.find(a => a.key === r.area)?.label || '')}</div>` : ''}
+        </div>
+      `;
+      top3Card.appendChild(row);
+    });
+  } else {
+    top3Card.innerHTML = '<div class="empty" style="padding:20px">Nic na dnes</div>';
+  }
+  top3Section.appendChild(top3Card);
+  left.appendChild(top3Section);
+
+  // ── Areas rozcestník ──
+  const areasSection = document.createElement('div');
+  areasSection.innerHTML = '<div class="section-label">OBLASTI</div>';
+  const areasGrid = document.createElement('div');
+  areasGrid.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:8px';
   for (const a of areas) {
     const sum = areaSummary(a);
     const tile = document.createElement('div');
-    tile.style.cssText = 'padding:8px;background:#f8fafc;border-radius:6px;text-align:center;cursor:pointer;font-size:12px';
-    tile.innerHTML = `${a.label}<br><span style="color:#64748b;font-size:11px">${sum.remCount} reminder, ${sum.ddlCount} deadline</span>`;
-    tile.addEventListener('click', () => {
-      state.filters.area = a.key;
-      navigate('reminders');
-    });
-    areasEl.appendChild(tile);
+    tile.className = 'card';
+    tile.style.cssText = 'padding:10px 12px;text-align:center;cursor:pointer';
+    tile.innerHTML = `
+      <div style="font-size:13px;margin-bottom:3px">${escapeHtml(a.label)}</div>
+      <div style="color:var(--text-dimmed);font-size:11px">${sum.remCount} rem · ${sum.ddlCount} ddl</div>
+    `;
+    tile.addEventListener('click', () => { state.filters = state.filters || {}; state.filters.area = a.key; navigate('reminders'); });
+    areasGrid.appendChild(tile);
   }
+  areasSection.appendChild(areasGrid);
+  left.appendChild(areasSection);
 
-  const doingEl = root.querySelector('#d-doing');
+  // ── RIGHT: Quick capture ──
+  const captureSection = document.createElement('div');
+  captureSection.style.marginBottom = '18px';
+  captureSection.innerHTML = `
+    <div class="section-label">QUICK CAPTURE</div>
+    <div style="display:flex;gap:8px">
+      <input class="input" id="d-quick" placeholder="+ Napiš a stiskni Enter…" style="flex:1">
+    </div>
+    <div style="color:var(--text-ghost);font-size:11px;margin-top:6px">Oblast se detekuje automaticky</div>
+  `;
+  right.appendChild(captureSection);
+
+  // ── RIGHT: Doing teď ──
+  const doingSection = document.createElement('div');
+  doingSection.style.marginBottom = '18px';
+  doingSection.innerHTML = '<div class="section-label">DOING TEĎ</div>';
+  const doingCard = document.createElement('div');
+  doingCard.className = 'card';
+  doingCard.style.cssText = 'padding:0;overflow:hidden';
   const doing = state.reminders.filter(r => r.status === 'doing');
-  if (doing.length === 0) doingEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;font-style:italic">Nic se právě nedělá</div>';
-  else for (const r of doing) {
-    const li = document.createElement('div');
-    li.style.cssText = 'padding:4px 0;font-size:12px;border-bottom:1px solid #f1f5f9';
-    li.textContent = '• ' + r.title;
-    doingEl.appendChild(li);
+  if (doing.length === 0) {
+    doingCard.innerHTML = '<div class="empty" style="padding:16px;font-size:13px">Nic v doing</div>';
+  } else {
+    doing.forEach((r, i) => {
+      const row = document.createElement('div');
+      row.style.cssText = `padding:11px 16px;${i < doing.length - 1 ? 'border-bottom:1px solid var(--border-item);' : ''}display:flex;align-items:center;gap:10px`;
+      row.innerHTML = `
+        <div style="width:7px;height:7px;border-radius:50%;background:var(--cal-blue);flex-shrink:0"></div>
+        <div style="font-size:13px;color:var(--text-primary)">${escapeHtml(r.title)}</div>
+      `;
+      doingCard.appendChild(row);
+    });
   }
+  doingSection.appendChild(doingCard);
+  right.appendChild(doingSection);
 
+  // ── RIGHT: Calendar ──
+  const calSection = document.createElement('div');
+  calSection.innerHTML = '<div class="section-label">DNES V KALENDÁŘI</div>';
+  const calCard = document.createElement('div');
+  calCard.className = 'card';
+  calCard.style.cssText = 'padding:0;overflow:hidden';
+  calCard.id = 'd-cal';
+  calSection.appendChild(calCard);
+  right.appendChild(calSection);
+
+  // Quick capture handler — saves as a note
   const quick = root.querySelector('#d-quick');
   quick.addEventListener('keydown', async (e) => {
     if (e.key === 'Enter' && quick.value.trim()) {
@@ -144,42 +186,44 @@ export async function renderDashboard(root) {
         await refreshAll();
         toast('Poznámka uložena');
         renderDashboard(root);
-      } catch (err) {
-        alert(err.message);
-      }
+      } catch (err) { toast('Chyba: ' + err.message); }
     }
   });
 
-  const calEl = root.querySelector('#d-cal');
+  // Calendar section
   try {
     const connected = await window.api.calendar.isConnected();
     if (!connected) {
-      calEl.innerHTML = '<button class="btn btn--ghost" id="d-cal-connect">Připojit Google Calendar</button>';
-      calEl.querySelector('#d-cal-connect').addEventListener('click', async () => {
+      calCard.innerHTML = `
+        <div style="padding:12px 16px">
+          <button class="btn btn--ghost btn--sm" id="d-cal-connect">Připojit Google Calendar</button>
+        </div>
+      `;
+      calCard.querySelector('#d-cal-connect').addEventListener('click', async () => {
         try {
           const url = await window.api.calendar.getAuthUrl();
           alert('Otevři v prohlížeči:\n' + url + '\n\nPo souhlasu vlož kód:');
           const code = prompt('Kód z prohlížeče:');
-          if (code) {
-            await window.api.calendar.saveCode(code.trim());
-            renderDashboard(root);
-          }
+          if (code) { await window.api.calendar.saveCode(code.trim()); renderDashboard(root); }
         } catch (err) {
           alert(err.message === 'NO_CREDENTIALS' ? 'Chybí credentials.json — viz docs/google-calendar-setup.md' : err.message);
         }
       });
     } else {
       const events = await window.api.calendar.todayEvents();
-      if (events.length === 0) {
-        calEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;font-style:italic">Žádné události dnes</div>';
+      if (!events.length) {
+        calCard.innerHTML = '<div class="empty" style="padding:16px;font-size:13px">Žádné události dnes</div>';
       } else {
-        calEl.innerHTML = events.map(e => {
-          const t = e.start && e.start.includes('T') ? e.start.slice(11, 16) : 'celý den';
-          return `<div style="padding:4px 0;font-size:12px;border-bottom:1px solid #f1f5f9"><b>${t}</b> ${escapeHtml(e.summary)}</div>`;
-        }).join('');
+        events.forEach((e, i) => {
+          const t = e.start?.includes('T') ? e.start.slice(11, 16) : 'celý den';
+          const row = document.createElement('div');
+          row.style.cssText = `padding:10px 16px;${i < events.length - 1 ? 'border-bottom:1px solid var(--border-item);' : ''}font-size:13px`;
+          row.innerHTML = `<span style="color:var(--text-dimmed);min-width:42px;display:inline-block">${escapeHtml(t)}</span> ${escapeHtml(e.summary)}`;
+          calCard.appendChild(row);
+        });
       }
     }
   } catch (err) {
-    calEl.innerHTML = `<div style="color:#dc2626;font-size:11px">Chyba: ${err.message}</div>`;
+    calCard.innerHTML = `<div style="padding:12px 16px;color:var(--urgency-red);font-size:12px">Chyba: ${escapeHtml(err.message)}</div>`;
   }
 }
