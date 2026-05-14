@@ -115,9 +115,9 @@ export function renderReminders(root) {
       </div>
       <div class="kanban__filters" id="rem-filters"></div>
       <div class="kanban__cols">
-        <div class="kanban__col" data-status="todo"><div class="kanban__col-header"><span>📥 To Do</span><span data-count></span></div><div data-list></div></div>
-        <div class="kanban__col kanban__col--doing" data-status="doing"><div class="kanban__col-header"><span>🔄 Doing</span><span data-count></span></div><div data-list></div></div>
-        <div class="kanban__col kanban__col--done" data-status="done"><div class="kanban__col-header"><span>✅ Done</span><span data-count></span></div><div data-list></div></div>
+        <div class="kanban__col" data-status="todo"><div class="kanban__col-header"><span>📥 To Do</span><span class="kanban__col-count" data-count></span></div><div data-list></div></div>
+        <div class="kanban__col" data-status="doing"><div class="kanban__col-header"><span>🔄 Doing</span><span class="kanban__col-count" data-count></span></div><div data-list></div></div>
+        <div class="kanban__col" data-status="done"><div class="kanban__col-header"><span>✅ Done</span><span class="kanban__col-count" data-count></span></div><div data-list></div></div>
       </div>
     </div>
   `;
@@ -184,7 +184,10 @@ export function renderReminders(root) {
       dragClass: 'kanban-card--drag',
       onEnd: async (evt) => {
         const id = evt.item.dataset.id;
-        const newStatus = evt.to.closest('.kanban__col').dataset.status;
+        const targetCol = evt.to.closest('.kanban__col');
+        if (!targetCol) return; // dropped outside a column — let SortableJS revert
+        const newStatus = targetCol.dataset.status;
+        if (!newStatus) return; // safety guard
         try {
           await window.api.reminders.update(id, { status: newStatus });
           await refreshAll();

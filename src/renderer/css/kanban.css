@@ -11,6 +11,9 @@
   border-radius: 12px; padding: 12px; min-height: 200px;
   transition: background 0.15s, outline 0.15s;
 }
+/* Give empty lists a droppable area — without this SortableJS can't detect
+   drops on a column that has no cards yet (0-height element = no hit target) */
+.kanban__col [data-list] { min-height: 120px; }
 .kanban__col.sortable-over {
   background: rgba(255,214,10,0.05);
   outline: 1px solid rgba(255,214,10,0.18);
