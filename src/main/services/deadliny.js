@@ -1,0 +1,61 @@
+const FILE = 'deadliny.json';
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function genId() {
+  return `ddl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export class Deadliny {
+  constructor(storage) {
+    this.storage = storage;
+  }
+
+  async list() {
+    return await this.storage.readJson(FILE, []);
+  }
+
+  async add({ title, date, area = null, notes = '', linkedReminderId = null }) {
+    if (!title || !title.trim()) throw new Error('Deadline title is required');
+    if (!date) throw new Error('Deadline date is required');
+    if (!DATE_RE.test(date)) throw new Error('Deadline date must be YYYY-MM-DD');
+    const deadline = {
+      id: genId(),
+      title: title.trim(),
+      date,
+      area,
+      notes,
+      linkedReminderId,
+    };
+    const list = await this.list();
+    list.push(deadline);
+    await this.storage.writeJson(FILE, list);
+    return deadline;
+  }
+
+  async update(id, patch) {
+    const list = await this.list();
+    const idx = list.findIndex(d => d.id === id);
+    if (idx === -1) throw new Error(`Deadline ${id} not found`);
+
+    if (patch.date !== undefined && !DATE_RE.test(patch.date)) {
+      throw new Error('Deadline date must be YYYY-MM-DD');
+    }
+
+    const allowed = ['title', 'date', 'area', 'notes', 'linkedReminderId'];
+    const next = { ...list[idx] };
+    for (const key of allowed) {
+      if (patch[key] !== undefined) next[key] = patch[key];
+    }
+    list[idx] = next;
+    await this.storage.writeJson(FILE, list);
+    return next;
+  }
+
+  async remove(id) {
+    const list = await this.list();
+    const idx = list.findIndex(d => d.id === id);
+    if (idx === -1) throw new Error(`Deadline ${id} not found`);
+    list.splice(idx, 1);
+    await this.storage.writeJson(FILE, list);
+  }
+}
