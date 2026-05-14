@@ -17,8 +17,12 @@ registerRoute('notes',     renderNotes);
   renderSidebar();
   navigate('dashboard');
 
-  const mig = await window.api.system.firstRun();
-  if (mig && mig.migrated) {
-    toast(`Migrace: ${mig.remindersCount} reminders, ${mig.deadlinyCount} deadlinů`, 5000);
+  try {
+    const mig = await window.api.system.firstRun();
+    if (mig && mig.migrated) {
+      toast(`Migrace: ${mig.remindersCount} reminders, ${mig.deadlinyCount} deadlinů`, 5000);
+    }
+  } catch (err) {
+    toast(`Chyba při startu: ${err.message}`);
   }
 })();
