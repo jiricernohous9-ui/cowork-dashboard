@@ -180,6 +180,8 @@ export function renderReminders(root) {
     Sortable.create(list, {
       group: 'kanban',
       animation: 150,
+      ghostClass: 'kanban-card--ghost',
+      dragClass: 'kanban-card--drag',
       onEnd: async (evt) => {
         const id = evt.item.dataset.id;
         const newStatus = evt.to.closest('.kanban__col').dataset.status;
