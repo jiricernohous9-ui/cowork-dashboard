@@ -2,6 +2,7 @@ import { refreshAll } from './state.js';
 import { renderNav } from './components/nav.js';
 import { registerRoute, navigate } from './router.js';
 import { renderReminders } from './views/reminders.js';
+import { renderDeadliny } from './views/deadliny.js';
 
 const placeholder = (name) => (root) => {
   root.innerHTML = `<div class="empty">View <b>${name}</b> ještě není implementován</div>`;
@@ -9,7 +10,7 @@ const placeholder = (name) => (root) => {
 
 registerRoute('dashboard', placeholder('Dashboard'));
 registerRoute('reminders', renderReminders);
-registerRoute('deadliny',  placeholder('Deadliny'));
+registerRoute('deadliny',  renderDeadliny);
 registerRoute('notes',     placeholder('Poznámky'));
 
 (async () => {
