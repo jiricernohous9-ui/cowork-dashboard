@@ -57,7 +57,7 @@ function areaSummary(area) {
   return { remCount, ddlCount };
 }
 
-export function renderDashboard(root) {
+export async function renderDashboard(root) {
   const { config, todayIso } = state;
   const areas = config.areas;
   const urgent = urgentItems();
@@ -103,6 +103,11 @@ export function renderDashboard(root) {
           <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">📋 Doing teď</p>
           <div id="d-doing"></div>
         </div>
+
+        <div class="card" style="margin-top:12px">
+          <p style="margin:0 0 6px 0;font-size:11px;text-transform:uppercase;color:#94a3b8;letter-spacing:0.5px">🗓 Dnes v kalendáři</p>
+          <div id="d-cal"></div>
+        </div>
       </aside>
     </div>
   `;
@@ -144,4 +149,37 @@ export function renderDashboard(root) {
       }
     }
   });
+
+  const calEl = root.querySelector('#d-cal');
+  try {
+    const connected = await window.api.calendar.isConnected();
+    if (!connected) {
+      calEl.innerHTML = '<button class="btn btn--ghost" id="d-cal-connect">Připojit Google Calendar</button>';
+      calEl.querySelector('#d-cal-connect').addEventListener('click', async () => {
+        try {
+          const url = await window.api.calendar.getAuthUrl();
+          alert('Otevři v prohlížeči:\n' + url + '\n\nPo souhlasu vlož kód:');
+          const code = prompt('Kód z prohlížeče:');
+          if (code) {
+            await window.api.calendar.saveCode(code.trim());
+            renderDashboard(root);
+          }
+        } catch (err) {
+          alert(err.message === 'NO_CREDENTIALS' ? 'Chybí credentials.json — viz docs/google-calendar-setup.md' : err.message);
+        }
+      });
+    } else {
+      const events = await window.api.calendar.todayEvents();
+      if (events.length === 0) {
+        calEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;font-style:italic">Žádné události dnes</div>';
+      } else {
+        calEl.innerHTML = events.map(e => {
+          const t = e.start && e.start.includes('T') ? e.start.slice(11, 16) : 'celý den';
+          return `<div style="padding:4px 0;font-size:12px;border-bottom:1px solid #f1f5f9"><b>${t}</b> ${escapeHtml(e.summary)}</div>`;
+        }).join('');
+      }
+    }
+  } catch (err) {
+    calEl.innerHTML = `<div style="color:#dc2626;font-size:11px">Chyba: ${err.message}</div>`;
+  }
 }
