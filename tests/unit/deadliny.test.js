@@ -50,3 +50,40 @@ describe('Deadliny', () => {
     expect(await deadliny.list()).toEqual([]);
   });
 });
+
+describe('Deadliny — priority', () => {
+  it('add defaults priority to normal', async () => {
+    const d = await deadliny.add({ title: 'X', date: '2026-05-20' });
+    expect(d.priority).toBe('normal');
+  });
+
+  it('add stores explicit priority', async () => {
+    const d = await deadliny.add({ title: 'X', date: '2026-05-20', priority: 'urgent' });
+    expect(d.priority).toBe('urgent');
+  });
+
+  it('add rejects invalid priority', async () => {
+    await expect(
+      deadliny.add({ title: 'X', date: '2026-05-20', priority: 'critical' })
+    ).rejects.toThrow(/priority/i);
+  });
+
+  it('update changes priority', async () => {
+    const d = await deadliny.add({ title: 'X', date: '2026-05-20' });
+    const u = await deadliny.update(d.id, { priority: 'high' });
+    expect(u.priority).toBe('high');
+  });
+
+  it('update stores gcalEventId', async () => {
+    const d = await deadliny.add({ title: 'X', date: '2026-05-20' });
+    const u = await deadliny.update(d.id, { gcalEventId: 'gcal-event-abc' });
+    expect(u.gcalEventId).toBe('gcal-event-abc');
+  });
+
+  it('update rejects invalid priority', async () => {
+    const d = await deadliny.add({ title: 'X', date: '2026-05-20' });
+    await expect(
+      deadliny.update(d.id, { priority: 'urgent!!!' })
+    ).rejects.toThrow(/priority/i);
+  });
+});
