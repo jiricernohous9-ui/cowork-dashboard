@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import * as calendar from './services/calendar.js';
 
 export function registerIpc({ reminders, deadliny, notes, config }) {
   ipcMain.handle('reminders:list',   () => reminders.list());
@@ -19,4 +20,9 @@ export function registerIpc({ reminders, deadliny, notes, config }) {
 
   ipcMain.handle('config:load', () => config.load());
   ipcMain.handle('config:save', (_e, cfg) => config.save(cfg));
+
+  ipcMain.handle('calendar:isConnected', () => calendar.isConnected());
+  ipcMain.handle('calendar:getAuthUrl',  () => calendar.getAuthUrl());
+  ipcMain.handle('calendar:saveCode',    (_e, code) => calendar.saveCode(code));
+  ipcMain.handle('calendar:todayEvents', () => calendar.todayEvents());
 }

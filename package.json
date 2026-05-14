@@ -13,14 +13,15 @@
     "build:mac": "electron-builder --mac"
   },
   "devDependencies": {
+    "@playwright/test": "^1.44.0",
     "electron": "^30.0.0",
     "electron-builder": "^24.13.0",
-    "vitest": "^1.6.0",
-    "@playwright/test": "^1.44.0"
+    "vitest": "^1.6.0"
   },
   "dependencies": {
-    "sortablejs": "^1.15.0",
+    "googleapis": "^171.4.0",
+    "js-yaml": "^4.1.0",
     "marked": "^12.0.0",
-    "js-yaml": "^4.1.0"
+    "sortablejs": "^1.15.0"
   }
 }

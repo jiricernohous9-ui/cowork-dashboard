@@ -26,6 +26,12 @@ contextBridge.exposeInMainWorld('api', {
     load: () => invoke('config:load'),
     save: (cfg) => invoke('config:save', cfg),
   },
+  calendar: {
+    isConnected: () => invoke('calendar:isConnected'),
+    getAuthUrl:  () => invoke('calendar:getAuthUrl'),
+    saveCode:    (code) => invoke('calendar:saveCode', code),
+    todayEvents: () => invoke('calendar:todayEvents'),
+  },
   system: {
     firstRun: () => invoke('system:firstRun'),
   },
