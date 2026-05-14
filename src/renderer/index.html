@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8">
+  <title>Cowork Dashboard</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 0; padding: 20px; background: #fafafa; }
+    h1 { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <h1>Cowork Dashboard</h1>
+  <p>Foundation OK. <span id="ping"></span></p>
+  <script>
+    document.getElementById('ping').textContent = window.api?.ping?.() ?? 'no api';
+  </script>
+</body>
+</html>
