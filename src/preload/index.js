@@ -1,5 +1,29 @@
-const { contextBridge } = require('electron');
+const { contextBridge, ipcRenderer } = require('electron');
+
+const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 
 contextBridge.exposeInMainWorld('api', {
-  ping: () => 'pong',
+  reminders: {
+    list:   ()         => invoke('reminders:list'),
+    add:    (data)     => invoke('reminders:add', data),
+    update: (id, patch) => invoke('reminders:update', id, patch),
+    remove: (id)       => invoke('reminders:remove', id),
+  },
+  deadliny: {
+    list:   ()         => invoke('deadliny:list'),
+    add:    (data)     => invoke('deadliny:add', data),
+    update: (id, patch) => invoke('deadliny:update', id, patch),
+    remove: (id)       => invoke('deadliny:remove', id),
+  },
+  notes: {
+    list:        ()         => invoke('notes:list'),
+    groupByArea: ()         => invoke('notes:groupByArea'),
+    add:         (data)     => invoke('notes:add', data),
+    update:      (id, patch) => invoke('notes:update', id, patch),
+    remove:      (id)       => invoke('notes:remove', id),
+  },
+  config: {
+    load: () => invoke('config:load'),
+    save: (cfg) => invoke('config:save', cfg),
+  },
 });
