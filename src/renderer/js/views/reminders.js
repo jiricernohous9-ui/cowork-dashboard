@@ -99,4 +99,30 @@ export function renderReminders(root) {
     const list = colEl.querySelector('[data-list]');
     for (const r of items) list.appendChild(renderCard(r, areas, thresholds, todayIso));
   }
+
+  async function addFromForm() {
+    const titleEl = root.querySelector('#rem-title');
+    const areaEl = root.querySelector('#rem-area');
+    const dateEl = root.querySelector('#rem-date');
+    const title = titleEl.value.trim();
+    if (!title) return;
+    try {
+      await window.api.reminders.add({
+        title,
+        area: areaEl.value || null,
+        deadline: dateEl.value || null,
+      });
+      titleEl.value = '';
+      dateEl.value = '';
+      await refreshAll();
+      renderReminders(root);
+      toast('Přidáno');
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+  root.querySelector('#rem-add').addEventListener('click', addFromForm);
+  root.querySelector('#rem-title').addEventListener('keydown', e => {
+    if (e.key === 'Enter') addFromForm();
+  });
 }
