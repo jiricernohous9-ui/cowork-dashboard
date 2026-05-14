@@ -5,6 +5,7 @@ import { renderReminders } from './views/reminders.js';
 import { renderDeadliny } from './views/deadliny.js';
 import { renderNotes } from './views/notes.js';
 import { renderDashboard } from './views/dashboard.js';
+import { toast } from './components/toast.js';
 
 registerRoute('dashboard', renderDashboard);
 registerRoute('reminders', renderReminders);
@@ -15,4 +16,9 @@ registerRoute('notes',     renderNotes);
   await refreshAll();
   renderNav();
   navigate('dashboard');
+
+  const mig = await window.api.system.firstRun();
+  if (mig && mig.migrated) {
+    toast(`Migrace: ${mig.remindersCount} reminders, ${mig.deadlinyCount} deadlinů`, 5000);
+  }
 })();

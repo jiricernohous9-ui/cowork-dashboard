@@ -26,4 +26,7 @@ contextBridge.exposeInMainWorld('api', {
     load: () => invoke('config:load'),
     save: (cfg) => invoke('config:save', cfg),
   },
+  system: {
+    firstRun: () => invoke('system:firstRun'),
+  },
 });

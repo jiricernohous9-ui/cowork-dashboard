@@ -1,31 +1,46 @@
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveDataDir } from './paths.js';
+import { resolveDataDir, resolveArchiveDir, resolveDnesPath } from './paths.js';
 import { Storage } from './services/storage.js';
 import { Config } from './services/config.js';
 import { Reminders } from './services/reminders.js';
 import { Deadliny } from './services/deadliny.js';
 import { Notes } from './services/notes.js';
+import { migrate } from './services/migration.js';
 import { registerIpc } from './ipc.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let mainWindow;
+let cachedMigrationResult = null;
 
 async function bootstrap() {
   const dataDir = resolveDataDir();
   const storage = new Storage(dataDir);
-  await storage.ensureDataDir();
+
+  const isFirstRun = !(await storage.exists('reminders.json'));
+  let migrationResult = null;
+  if (isFirstRun) {
+    await storage.ensureDataDir();
+    migrationResult = await migrate({
+      dnesPath: resolveDnesPath(),
+      archiveDir: resolveArchiveDir(),
+      storage,
+    });
+  } else {
+    await storage.ensureDataDir();
+  }
+
   const config = new Config(storage);
   const cfg = await config.load();
-
   const reminders = new Reminders(storage);
   const deadliny = new Deadliny(storage);
   const notes = new Notes(storage, cfg);
 
   registerIpc({ reminders, deadliny, notes, config });
+  return { migrationResult };
 }
 
 function createWindow() {
@@ -41,7 +56,9 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
-  await bootstrap();
+  const { migrationResult } = await bootstrap();
+  cachedMigrationResult = migrationResult;
+  ipcMain.handle('system:firstRun', () => cachedMigrationResult);
   createWindow();
 });
 
