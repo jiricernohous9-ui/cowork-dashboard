@@ -85,26 +85,34 @@ export async function todayEvents() {
 
 // Returns events for the next `days` days (for Deadlines view)
 export async function upcomingEvents(days = 30) {
-  const { oAuth2, hasToken } = await loadOAuth();
+  let oAuth2, hasToken;
+  try {
+    ({ oAuth2, hasToken } = await loadOAuth());
+  } catch {
+    return [];
+  }
   if (!hasToken) return [];
-  const calendar = google.calendar({ version: 'v3', auth: oAuth2 });
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const end = new Date(start); end.setDate(end.getDate() + days);
-  const res = await calendar.events.list({
-    calendarId: 'primary',
-    timeMin: start.toISOString(),
-    timeMax: end.toISOString(),
-    singleEvents: true,
-    orderBy: 'startTime',
-  });
-  return (res.data.items || []).map(e => ({
-    id: e.id,
-    summary: e.summary || '(bez názvu)',
-    start: e.start?.dateTime || e.start?.date,
-    isAllDay: !!e.start?.date && !e.start?.dateTime,
-    // Mark events created by this app
-    isOwned: !!e.extendedProperties?.private?.coworkDashboardId,
-  }));
+  try {
+    const calendar = google.calendar({ version: 'v3', auth: oAuth2 });
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const end = new Date(start); end.setDate(end.getDate() + days);
+    const res = await calendar.events.list({
+      calendarId: 'primary',
+      timeMin: start.toISOString(),
+      timeMax: end.toISOString(),
+      singleEvents: true,
+      orderBy: 'startTime',
+    });
+    return (res.data.items || []).map(e => ({
+      id: e.id,
+      summary: e.summary || '(bez názvu)',
+      start: e.start?.dateTime || e.start?.date,
+      isAllDay: !!e.start?.date && !e.start?.dateTime,
+      isOwned: !!e.extendedProperties?.private?.coworkDashboardId,
+    }));
+  } catch {
+    return [];
+  }
 }
 
 // Creates an all-day GCal event for a deadline. Returns the GCal event ID.
@@ -126,7 +134,7 @@ export async function createDeadlineEvent({ id, title, date, area, priority = 'n
       requestBody: {
         summary,
         start: { date },
-        end: { date },
+        end: { date: new Date(new Date(date).getTime() + 86_400_000).toISOString().slice(0, 10) },
         colorId: PRIORITY_COLORS[priority] || '8',
         extendedProperties: { private: { coworkDashboardId: id } },
       },
