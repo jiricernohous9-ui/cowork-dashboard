@@ -1,5 +1,5 @@
 import { refreshAll } from './state.js';
-import { renderNav } from './components/nav.js';
+import { renderSidebar } from './components/sidebar.js';
 import { registerRoute, navigate } from './router.js';
 import { renderReminders } from './views/reminders.js';
 import { renderDeadliny } from './views/deadliny.js';
@@ -14,7 +14,7 @@ registerRoute('notes',     renderNotes);
 
 (async () => {
   await refreshAll();
-  renderNav();
+  renderSidebar();
   navigate('dashboard');
 
   const mig = await window.api.system.firstRun();
