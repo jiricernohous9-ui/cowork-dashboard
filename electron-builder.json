@@ -1,0 +1,17 @@
+{
+  "appId": "com.cowork.dashboard",
+  "productName": "Cowork Dashboard",
+  "directories": {
+    "output": "dist",
+    "buildResources": "build"
+  },
+  "files": [
+    "src/**/*",
+    "package.json"
+  ],
+  "mac": {
+    "category": "public.app-category.productivity",
+    "target": [{ "target": "dir", "arch": ["arm64"] }],
+    "icon": "build/icon.png"
+  }
+}
