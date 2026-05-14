@@ -136,7 +136,7 @@ function openDeadlineModal(deadline, areas) {
           notes: modal.querySelector('#d-notes').value,
           priority: selectedPrio,
         };
-        if (!data.title) return;
+        if (!data.title) { toast('Zadej název deadlinu'); return; }
         if (isNew) {
           const created = await window.api.deadliny.add(data);
           // Sync to GCal if date set
@@ -155,10 +155,15 @@ function openDeadlineModal(deadline, areas) {
           }
         } else {
           await window.api.deadliny.update(d.id, data);
-          // Update GCal event if linked
-          if (d.gcalEventId && data.date) {
-            try {
+          // Handle GCal sync for edit
+          try {
+            // Delete old event if it exists
+            if (d.gcalEventId) {
               await window.api.calendar.deleteDeadlineEvent(d.gcalEventId);
+              await window.api.deadliny.update(d.id, { gcalEventId: null });
+            }
+            // Create new event if new data has a date
+            if (data.date) {
               const area = state.config.areas.find(a => a.key === data.area);
               const gcalId = await window.api.calendar.createDeadlineEvent({
                 id: d.id,
@@ -168,8 +173,8 @@ function openDeadlineModal(deadline, areas) {
                 areaLabel: area?.label || '',
               });
               if (gcalId) await window.api.deadliny.update(d.id, { gcalEventId: gcalId });
-            } catch { /* GCal sync failure is non-fatal */ }
-          }
+            }
+          } catch { /* GCal sync failure is non-fatal */ }
         }
         resolve('saved');
       },
@@ -250,7 +255,7 @@ function mergeByDate(deadliny, gcalEvents) {
   return all.sort((a, b) => a._sortKey.localeCompare(b._sortKey));
 }
 
-async function renderGcalStatus(container, gcalEvents) {
+async function renderGcalStatus(container, gcalEvents, root) {
   const connected = await window.api.calendar.isConnected().catch(() => false);
   if (connected) {
     container.innerHTML = `
@@ -276,7 +281,7 @@ async function renderGcalStatus(container, gcalEvents) {
         if (code) {
           await window.api.calendar.saveCode(code.trim());
           toast('Google Calendar propojen ✓');
-          renderDeadliny(root_ref);
+          renderDeadliny(root);
         }
       } catch (err) {
         alert(err.message === 'NO_CREDENTIALS' ? 'Chybí credentials.json' : err.message);
@@ -413,7 +418,7 @@ export async function renderDeadliny(root) {
     }
 
     // ── GCal status bar ──
-    renderGcalStatus(root.querySelector('#d-gcal-status'), gcalEvents);
+    renderGcalStatus(root.querySelector('#d-gcal-status'), gcalEvents, root);
   };
 
   render();
