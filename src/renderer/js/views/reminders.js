@@ -125,4 +125,25 @@ export function renderReminders(root) {
   root.querySelector('#rem-title').addEventListener('keydown', e => {
     if (e.key === 'Enter') addFromForm();
   });
+
+  for (const colEl of root.querySelectorAll('.kanban__col')) {
+    const list = colEl.querySelector('[data-list]');
+    Sortable.create(list, {
+      group: 'kanban',
+      animation: 150,
+      onEnd: async (evt) => {
+        const id = evt.item.dataset.id;
+        const newStatus = evt.to.closest('.kanban__col').dataset.status;
+        try {
+          await window.api.reminders.update(id, { status: newStatus });
+          await refreshAll();
+          renderReminders(root);
+        } catch (err) {
+          alert('Chyba: ' + err.message);
+          await refreshAll();
+          renderReminders(root);
+        }
+      },
+    });
+  }
 }
