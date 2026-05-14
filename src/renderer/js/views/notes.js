@@ -24,7 +24,7 @@ function openNoteModal(note, areas) {
     <div class="modal__row"><label>Oblast</label>
       <select class="select" id="n-area">
         <option value="">📌 Bez oblasti</option>
-        ${areas.map(a => `<option value="${a.key}" ${a.key === n.area ? 'selected' : ''}>${a.label}</option>`).join('')}
+        ${areas.map(a => `<option value="${escapeHtml(a.key)}" ${a.key === n.area ? 'selected' : ''}>${escapeHtml(a.label)}</option>`).join('')}
       </select>
     </div>
     <div class="modal__row" style="flex-direction:column;align-items:stretch">
@@ -65,7 +65,7 @@ function noteCard(note, areas) {
     </div>
     <div style="color:var(--text-secondary);font-size:12px;margin-top:4px">${escapeHtml(preview(note.body))}</div>
     <div style="margin-top:6px;display:flex;gap:6px">
-      ${area ? `<span style="font-size:11px;color:var(--text-muted)">${area.label}</span>` : ''}
+      ${area ? `<span style="font-size:11px;color:var(--text-muted)">${escapeHtml(area.label)}</span>` : ''}
       ${(note.tags || []).map(t => `<span style="font-size:11px;color:var(--cal-blue);background:rgba(10,132,255,0.12);padding:1px 6px;border-radius:8px">${escapeHtml(t)}</span>`).join('')}
     </div>
   `;
@@ -128,14 +128,14 @@ export function renderNotes(root) {
       if (group.length === 0) continue;
       const section = document.createElement('section');
       section.style.marginBottom = '18px';
-      section.innerHTML = `<h3 style="font-size:14px;color:var(--text-muted);margin:0 0 8px 0">${area.label} (${group.length})</h3>`;
+      section.innerHTML = `<h3 style="font-size:14px;color:var(--text-muted);margin:0 0 8px 0">${escapeHtml(area.label)} (${group.length})</h3>`;
       for (const n of group) section.appendChild(noteCard(n, areas));
       listEl.appendChild(section);
     }
     const noArea = filtered.filter(n => !n.area || !areas.find(a => a.key === n.area));
     if (noArea.length) {
       const section = document.createElement('section');
-      section.innerHTML = `<h3 style="font-size:14px;color:#475569;margin:0 0 8px 0">📥 Bez oblasti (${noArea.length})</h3>`;
+      section.innerHTML = `<h3 style="font-size:14px;color:var(--text-muted);margin:0 0 8px 0">📥 Bez oblasti (${noArea.length})</h3>`;
       for (const n of noArea) section.appendChild(noteCard(n, areas));
       listEl.appendChild(section);
     }
