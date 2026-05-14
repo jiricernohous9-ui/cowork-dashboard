@@ -44,6 +44,55 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
 
+function openReminderModal(reminder, areas) {
+  const isNew = !reminder;
+  const r = reminder || { title: '', area: null, deadline: null, status: 'todo', notes: '' };
+
+  const body = document.createElement('div');
+  body.innerHTML = `
+    <div class="modal__row"><label>Název</label><input class="input" id="m-title" value="${escapeHtml(r.title)}"></div>
+    <div class="modal__row"><label>Oblast</label>
+      <select class="select" id="m-area">
+        <option value="">📌 Bez oblasti</option>
+        ${areas.map(a => `<option value="${a.key}" ${a.key === r.area ? 'selected' : ''}>${a.label}</option>`).join('')}
+      </select>
+    </div>
+    <div class="modal__row"><label>Deadline</label><input class="input" type="date" id="m-date" value="${r.deadline || ''}"></div>
+    <div class="modal__row"><label>Status</label>
+      <select class="select" id="m-status">
+        <option value="todo"  ${r.status === 'todo'  ? 'selected' : ''}>📥 To Do</option>
+        <option value="doing" ${r.status === 'doing' ? 'selected' : ''}>🔄 Doing</option>
+        <option value="done"  ${r.status === 'done'  ? 'selected' : ''}>✅ Done</option>
+      </select>
+    </div>
+    <div class="modal__row"><label>Poznámky</label><textarea class="input" id="m-notes" rows="4">${escapeHtml(r.notes)}</textarea></div>
+  `;
+
+  return new Promise((resolve) => {
+    openModal({
+      title: isNew ? 'Nová reminder' : 'Upravit reminder',
+      body,
+      submitLabel: isNew ? 'Přidat' : 'Uložit',
+      onSubmit: async (modal) => {
+        const data = {
+          title: modal.querySelector('#m-title').value.trim(),
+          area: modal.querySelector('#m-area').value || null,
+          deadline: modal.querySelector('#m-date').value || null,
+          status: modal.querySelector('#m-status').value,
+          notes: modal.querySelector('#m-notes').value,
+        };
+        if (isNew) await window.api.reminders.add(data);
+        else await window.api.reminders.update(r.id, data);
+        resolve('saved');
+      },
+      onDelete: isNew ? null : async () => {
+        await window.api.reminders.remove(r.id);
+        resolve('deleted');
+      },
+    });
+  });
+}
+
 export function renderReminders(root) {
   const { reminders, config, todayIso, filters } = state;
   const areas = config.areas;
@@ -144,6 +193,18 @@ export function renderReminders(root) {
           renderReminders(root);
         }
       },
+    });
+  }
+
+  for (const cardEl of root.querySelectorAll('.reminder-card')) {
+    cardEl.addEventListener('click', async (e) => {
+      if (e.target.closest('.sortable-dragging')) return;
+      const id = cardEl.dataset.id;
+      const r = state.reminders.find(x => x.id === id);
+      if (!r) return;
+      await openReminderModal(r, areas);
+      await refreshAll();
+      renderReminders(root);
     });
   }
 }
