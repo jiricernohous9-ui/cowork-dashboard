@@ -188,12 +188,21 @@ export function renderReminders(root) {
         if (!targetCol) return; // dropped outside a column — let SortableJS revert
         const newStatus = targetCol.dataset.status;
         if (!newStatus) return; // safety guard
+        // Don't call renderReminders() here — it would replace the DOM while
+        // SortableJS's 150ms animation is still running, causing cards to snap back.
+        // SortableJS already moved the card visually; just persist + update counts.
         try {
           await window.api.reminders.update(id, { status: newStatus });
           await refreshAll();
-          renderReminders(root);
+          // Update column count badges in-place (no full re-render needed)
+          for (const col of root.querySelectorAll('.kanban__col')) {
+            const st = col.dataset.status;
+            let count = col.querySelectorAll('.reminder-card').length;
+            col.querySelector('[data-count]').textContent = count;
+          }
         } catch (err) {
           alert('Chyba: ' + err.message);
+          // On error re-render to restore correct visual state
           await refreshAll();
           renderReminders(root);
         }
