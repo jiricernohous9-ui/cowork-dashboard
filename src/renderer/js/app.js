@@ -1,0 +1,18 @@
+import { refreshAll } from './state.js';
+import { renderNav } from './components/nav.js';
+import { registerRoute, navigate } from './router.js';
+
+const placeholder = (name) => (root) => {
+  root.innerHTML = `<div class="empty">View <b>${name}</b> ještě není implementován</div>`;
+};
+
+registerRoute('dashboard', placeholder('Dashboard'));
+registerRoute('reminders', placeholder('Reminders'));
+registerRoute('deadliny',  placeholder('Deadliny'));
+registerRoute('notes',     placeholder('Poznámky'));
+
+(async () => {
+  await refreshAll();
+  renderNav();
+  navigate('dashboard');
+})();
