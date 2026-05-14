@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env
+.superpowers/
+src/main/services/__data-test/
+data-test/
