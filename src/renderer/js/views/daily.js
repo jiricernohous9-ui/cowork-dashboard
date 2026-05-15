@@ -271,7 +271,7 @@ function buildTaskRow(task, currentDateIso) {
     dlBadge.className = 'badge badge--yellow';
     dlBadge.style.fontSize = '11px';
     const dd = new Date(task.deadline + 'T00:00:00');
-    dlBadge.textContent = `${dd.getDate()}. ${dd.getMonth() + 1}.`;
+    dlBadge.textContent = `${String(dd.getDate()).padStart(2, '0')}/${String(dd.getMonth() + 1).padStart(2, '0')}`;
     row.appendChild(dlBadge);
   }
 
@@ -413,7 +413,7 @@ async function renderWeekMode(root, anchorIso, setAnchor, setModeAndDate) {
 
   // Header nav
   const header = document.createElement('div');
-  header.style.cssText = 'display:flex;align-items:center;gap:12px;margin-bottom:16px';
+  header.style.cssText = 'display:flex;align-items:center;gap:12px;margin-bottom:20px';
 
   const prevBtn = document.createElement('button');
   prevBtn.className = 'btn btn--ghost btn--sm';
@@ -427,15 +427,24 @@ async function renderWeekMode(root, anchorIso, setAnchor, setModeAndDate) {
 
   const heading = document.createElement('h2');
   heading.style.cssText = 'flex:1;margin:0;font-size:16px;font-weight:700';
-  // Show range e.g. "18. 5. – 24. 5. 2026"
   const formatShortDate = (iso) => {
     const d = new Date(iso + 'T00:00:00');
-    return `${d.getDate()}. ${d.getMonth() + 1}.`;
+    return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
   };
   heading.textContent = `${formatShortDate(weekDates[0])} – ${formatShortDate(weekDates[6])} ${new Date(weekDates[6] + 'T00:00:00').getFullYear()}`;
 
   header.appendChild(prevBtn);
   header.appendChild(heading);
+
+  // "Today" button when not on the current week
+  if (!weekDates.includes(todayIso)) {
+    const todayBtn = document.createElement('button');
+    todayBtn.className = 'btn btn--ghost btn--sm';
+    todayBtn.textContent = 'Dnes';
+    todayBtn.addEventListener('click', () => setAnchor(todayIso));
+    header.appendChild(todayBtn);
+  }
+
   header.appendChild(nextBtn);
   root.appendChild(header);
 
@@ -451,50 +460,61 @@ async function renderWeekMode(root, anchorIso, setAnchor, setModeAndDate) {
     }),
   );
 
-  // Build task set from storeTasks keyed by date
   const storeByDate = groupTasksByDate(state.storeTasks || []);
 
-  // Build week grid
-  const grid = document.createElement('div');
-  grid.className = 'week-grid';
+  // Vertical agenda — one row per day
+  const agenda = document.createElement('div');
+  agenda.className = 'week-agenda';
 
   for (let i = 0; i < 7; i++) {
     const iso = weekDates[i];
     const isToday = iso === todayIso;
-    const col = document.createElement('div');
-    col.className = 'week-col' + (isToday ? ' is-today' : '');
-
-    const colHeader = document.createElement('div');
-    colHeader.className = 'week-col__header';
     const d = new Date(iso + 'T00:00:00');
-    colHeader.innerHTML = `
-      <div>${DAYS_WEEK_CS[i]}</div>
-      <div class="week-col__date">${d.getDate()}</div>
-    `;
-    col.appendChild(colHeader);
 
-    // Collect tasks: from daily note + store tasks not already in the note
+    const dayEl = document.createElement('div');
+    dayEl.className = 'week-day' + (isToday ? ' is-today' : '');
+
+    // Left: day label + date circle
+    const dayHeader = document.createElement('div');
+    dayHeader.className = 'week-day__header';
+
+    const nameEl = document.createElement('span');
+    nameEl.className = 'week-day__name';
+    nameEl.textContent = DAYS_WEEK_CS[i];
+
+    const numEl = document.createElement('span');
+    numEl.className = 'week-day__num' + (isToday ? ' is-today' : '');
+    numEl.textContent = d.getDate();
+
+    dayHeader.appendChild(nameEl);
+    dayHeader.appendChild(numEl);
+    dayEl.appendChild(dayHeader);
+
+    // Right: tasks
     const noteTasks = notes[i]?.tasks || [];
     const noteIds = new Set(noteTasks.map(t => t.id));
     const storeTasks = storeByDate.get(iso) || [];
-    const extraTasks = storeTasks.filter(t => !noteIds.has(t.id));
-    const allTasks = [...noteTasks, ...extraTasks];
+    const allTasks = [...noteTasks, ...storeTasks.filter(t => !noteIds.has(t.id))];
+
+    const tasksEl = document.createElement('div');
+    tasksEl.className = 'week-day__tasks';
 
     if (allTasks.length === 0) {
-      const empty = document.createElement('div');
-      empty.style.cssText = 'color:var(--text-ghost);font-size:12px;padding:4px 0';
-      empty.textContent = '—';
-      col.appendChild(empty);
+      const emptyEl = document.createElement('div');
+      emptyEl.className = 'week-day__empty';
+      emptyEl.textContent = 'Žádné úkoly';
+      tasksEl.appendChild(emptyEl);
     } else {
       for (const task of allTasks) {
-        col.appendChild(buildTaskRow(task, iso));
+        tasksEl.appendChild(buildTaskRow(task, iso));
       }
     }
 
-    grid.appendChild(col);
+    dayEl.appendChild(tasksEl);
+    agenda.appendChild(dayEl);
   }
 
-  root.appendChild(grid);
+  root.appendChild(agenda);
 }
 
 // ---------------------------------------------------------------------------
@@ -540,15 +560,29 @@ function renderMonthMode(root, year, month, setMonth, switchToDay) {
 
   header.appendChild(prevBtn);
   header.appendChild(heading);
+
+  // "Today" button when not on the current month
+  const todayDate = new Date(todayIso + 'T00:00:00');
+  if (year !== todayDate.getFullYear() || month !== todayDate.getMonth()) {
+    const todayBtn = document.createElement('button');
+    todayBtn.className = 'btn btn--ghost btn--sm';
+    todayBtn.textContent = 'Dnes';
+    todayBtn.addEventListener('click', () => {
+      const d = new Date();
+      setMonth(d.getFullYear(), d.getMonth());
+    });
+    header.appendChild(todayBtn);
+  }
+
   header.appendChild(nextBtn);
   root.appendChild(header);
 
   // Day-of-week header row
   const dayHeader = document.createElement('div');
-  dayHeader.className = 'month-header';
+  dayHeader.className = 'gcal-header';
   for (const dayName of DAYS_WEEK_CS) {
     const cell = document.createElement('div');
-    cell.className = 'month-header__day';
+    cell.className = 'gcal-header__day';
     cell.textContent = dayName;
     dayHeader.appendChild(cell);
   }
@@ -556,28 +590,63 @@ function renderMonthMode(root, year, month, setMonth, switchToDay) {
 
   // Calendar grid
   const grid = document.createElement('div');
-  grid.className = 'month-grid';
+  grid.className = 'gcal-grid';
 
   const cells = getMonthGrid(year, month);
+  const MAX_VISIBLE = 3;
+
   for (const { iso, inMonth } of cells) {
     const cell = document.createElement('div');
     const isToday = iso === todayIso;
     cell.className =
-      'month-cell' +
+      'gcal-cell' +
       (isToday ? ' is-today' : '') +
       (!inMonth ? ' is-other-month' : '');
 
     const d = new Date(iso + 'T00:00:00');
-    const numEl = document.createElement('div');
-    numEl.className = 'month-cell__num';
-    numEl.textContent = String(d.getDate());
-    cell.appendChild(numEl);
 
+    // Date number row
+    const numRow = document.createElement('div');
+    numRow.className = 'gcal-cell__num-row';
+    const numSpan = document.createElement('span');
+    numSpan.className = 'gcal-cell__num' + (isToday ? ' gcal-cell__num--today' : '');
+    numSpan.textContent = String(d.getDate());
+    numRow.appendChild(numSpan);
+    cell.appendChild(numRow);
+
+    // Combine store tasks (deadline on this day) + GCal events (starting on this day)
     const dayTasks = storeByDate.get(iso) || [];
-    if (dayTasks.length > 0) {
-      const dot = document.createElement('div');
-      dot.className = 'month-cell__dot';
-      cell.appendChild(dot);
+    const calEvents = (state?.calendarEvents ?? []).filter(e => {
+      const dateStr = e.isAllDay ? e.start : (e.start || '').slice(0, 10);
+      return dateStr === iso;
+    });
+
+    const items = [
+      ...calEvents.map(e => ({ label: e.summary, color: e.calendarColor, isTask: false })),
+      ...dayTasks.filter(t => t.status !== 'done').map(t => {
+        const prio = t.priority || t.urgency;
+        const color = prio === 'urgent' ? 'var(--urgency-red)' : prio === 'high' ? 'var(--urgency-yellow)' : '#4285F4';
+        return { label: t.title, color, isTask: true };
+      }),
+    ];
+
+    const visible = items.slice(0, MAX_VISIBLE);
+    const overflow = items.length - visible.length;
+
+    for (const item of visible) {
+      const eventEl = document.createElement('div');
+      eventEl.className = 'gcal-event';
+      eventEl.style.background = item.color;
+      eventEl.style.color = '#fff';
+      eventEl.textContent = item.label;
+      cell.appendChild(eventEl);
+    }
+
+    if (overflow > 0) {
+      const moreEl = document.createElement('div');
+      moreEl.className = 'gcal-event--more';
+      moreEl.textContent = `+${overflow} další`;
+      cell.appendChild(moreEl);
     }
 
     cell.addEventListener('click', () => switchToDay(iso));
