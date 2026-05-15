@@ -44,7 +44,14 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 }
 
-function openReminderModal(reminder, areas) {
+/**
+ * @param {object|null} reminder  Existing task object, or null to create a new one.
+ * @param {Array}       areas     Config areas list.
+ * @param {{ fromStore?: boolean }} [opts]
+ *   fromStore=true → save/delete route through window.api.store (markdown vault);
+ *   fromStore=false (default) → legacy JSON API.
+ */
+function openReminderModal(reminder, areas, { fromStore = false } = {}) {
   const isNew = !reminder;
   const r = reminder || { title: '', area: null, deadline: null, status: 'todo', notes: '' };
 
@@ -81,12 +88,23 @@ function openReminderModal(reminder, areas) {
           status: modal.querySelector('#m-status').value,
           notes: modal.querySelector('#m-notes').value,
         };
-        if (isNew) await window.api.reminders.add(data);
-        else await window.api.reminders.update(r.id, data);
+        if (isNew) {
+          // New tasks always go through the JSON API for now (Phase 5 will migrate addTask)
+          await window.api.reminders.add(data);
+        } else if (fromStore && window.api.store) {
+          // Store-backed task — persist changes back to the markdown vault
+          await window.api.store.updateTask(r.id, data);
+        } else {
+          await window.api.reminders.update(r.id, data);
+        }
         resolve('saved');
       },
       onDelete: isNew ? null : async () => {
-        await window.api.reminders.remove(r.id);
+        if (fromStore && window.api.store) {
+          await window.api.store.removeTask(r.id);
+        } else {
+          await window.api.reminders.remove(r.id);
+        }
         resolve('deleted');
       },
     });
@@ -195,8 +213,12 @@ export function renderReminders(root) {
         // SortableJS's 150ms animation is still running, causing cards to snap back.
         // SortableJS already moved the card visually; just persist + update counts.
         try {
-          // Use store.updateTask when available (markdown-backed), else fall back to JSON API
-          if (window.api.store) {
+          // Match the same source guard used in renderCard / card-click:
+          // use store only when storeTasks is actually populated, not just because
+          // window.api.store exists — a JSON-backed reminder ID won't exist in the
+          // store and the update would silently no-op (data loss).
+          const usingStore = state.storeTasks && state.storeTasks.length > 0;
+          if (usingStore) {
             await window.api.store.updateTask(id, { status: newStatus });
           } else {
             await window.api.reminders.update(id, { status: newStatus });
@@ -220,11 +242,12 @@ export function renderReminders(root) {
     cardEl.addEventListener('click', async (e) => {
       if (e.target.closest('.sortable-dragging')) return;
       const id = cardEl.dataset.id;
-      // Look up from store tasks first, then fall back to JSON reminders
-      const taskSource = (state.storeTasks && state.storeTasks.length > 0) ? state.storeTasks : state.reminders;
-      const r = taskSource.find(x => x.id === id);
+      // Prefer store tasks (markdown-backed); fall back to JSON reminders
+      const usingStore = state.storeTasks && state.storeTasks.length > 0;
+      const source = usingStore ? state.storeTasks : state.reminders;
+      const r = source.find(x => x.id === id);
       if (!r) return;
-      await openReminderModal(r, areas);
+      await openReminderModal(r, areas, { fromStore: usingStore });
       await refreshAll();
       renderReminders(root);
     });

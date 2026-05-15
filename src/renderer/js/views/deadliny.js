@@ -190,7 +190,7 @@ function openDeadlineModal(deadline, areas) {
   });
 }
 
-function renderDeadlineItem(d, areas, today) {
+function renderDeadlineItem(d, areas, today, root) {
   const item = document.createElement('div');
   item.className = 'deadline-item';
   item.dataset.id = d.id;
@@ -212,7 +212,7 @@ function renderDeadlineItem(d, areas, today) {
   item.addEventListener('click', async () => {
     await openDeadlineModal(d, areas);
     await refreshAll();
-    renderDeadliny(root_ref);
+    renderDeadliny(root);
   });
   return item;
 }
@@ -286,10 +286,7 @@ async function renderGcalStatus(container, gcalEvents, root) {
   }
 }
 
-let root_ref = null;
-
 export async function renderDeadliny(root) {
-  root_ref = root;
   const { deadliny, storeTasks, config, todayIso } = state;
   const areas = config.areas;
 
@@ -405,7 +402,7 @@ export async function renderDeadliny(root) {
         const merged = mergeByDate(items, gcalForGroup);
         for (const entry of merged) {
           if (entry._isGcal) list.appendChild(renderGcalItem(entry));
-          else list.appendChild(renderDeadlineItem(entry, areas, todayIso));
+          else list.appendChild(renderDeadlineItem(entry, areas, todayIso, root));
         }
         section.appendChild(list);
         container.appendChild(section);
@@ -423,7 +420,7 @@ export async function renderDeadliny(root) {
         section.appendChild(heading);
         const list = document.createElement('div');
         list.className = 'deadline-list';
-        for (const d of items) list.appendChild(renderDeadlineItem(d, areas, todayIso));
+        for (const d of items) list.appendChild(renderDeadlineItem(d, areas, todayIso, root));
         section.appendChild(list);
         container.appendChild(section);
       }

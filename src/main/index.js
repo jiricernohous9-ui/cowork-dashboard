@@ -53,6 +53,12 @@ async function bootstrap() {
     if (win) win.webContents.send('store:changed');
   });
 
+  // Without an 'error' listener, Node's EventEmitter will throw the error and
+  // crash the Electron main process if chokidar reports a filesystem error.
+  store.on('error', (err) => {
+    console.error('[MarkdownStore] watcher error:', err);
+  });
+
   registerIpc({ reminders, deadliny, notes, config, store });
   return { migrationResult };
 }

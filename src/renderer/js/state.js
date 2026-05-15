@@ -34,9 +34,9 @@ export async function refreshAll() {
 }
 
 // Listen for external vault changes and auto-refresh
+// Note: refreshAll() already calls notify() — no extra call needed here.
 if (window.api.onStoreChanged) {
   window.api.onStoreChanged(async () => {
     await refreshAll();
-    notify();
   });
 }
