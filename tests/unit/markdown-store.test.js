@@ -552,3 +552,76 @@ describe('MarkdownStore — createTask', () => {
     expect(text).toContain(`id:${id}`);
   });
 });
+
+// ---------------------------------------------------------------------------
+
+describe('Notes CRUD', () => {
+  let tmpDir;
+  let store;
+
+  beforeEach(async () => {
+    tmpDir = await createTmpVault();
+    store = new MarkdownStore(tmpDir, { sqliteDbPath: ':memory:' });
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('createNote creates file on disk', async () => {
+    const result = await store.createNote({ body: 'Hello world', area: 'work' });
+    await expect(fs.access(store._noteFilePath(result.id))).resolves.toBeUndefined();
+  });
+
+  it('createNote returns correct shape', async () => {
+    const result = await store.createNote({ body: 'Hello world', area: 'work' });
+    expect(result.id).toMatch(/^note-/);
+    expect(result.title).toBe('Hello world');
+    expect(result.area).toBe('work');
+    expect(result.body).toBe('Hello world');
+    expect(Array.isArray(result.tags)).toBe(true);
+    expect(result.created).toBeTruthy();
+  });
+
+  it('createNote with explicit title uses that title', async () => {
+    const result = await store.createNote({ body: 'body text', title: 'Custom title' });
+    expect(result.title).toBe('Custom title');
+  });
+
+  it('createNote extracts hashtags into tags', async () => {
+    const result = await store.createNote({ body: 'See #productivity and #work' });
+    expect(result.tags).toContain('#productivity');
+    expect(result.tags).toContain('#work');
+  });
+
+  it('getAllNotes returns created note', async () => {
+    const result = await store.createNote({ body: 'A note' });
+    const notes = store.getAllNotes();
+    expect(notes.length).toBe(1);
+    expect(notes[0].id).toBe(result.id);
+  });
+
+  it('getAllNotes does NOT return task files', async () => {
+    await store.createTask({ title: 'A task', type: 'reminder' });
+    await store.createNote({ body: 'A note' });
+    const notes = store.getAllNotes();
+    expect(notes.length).toBe(1);
+  });
+
+  it('updateNote changes body', async () => {
+    const result = await store.createNote({ body: 'Original body' });
+    await store.updateNote(result.id, { body: 'Updated body' });
+    const notes = store.getAllNotes();
+    expect(notes[0].body.trim()).toBe('Updated body');
+  });
+
+  it('removeNote deletes file and removes from memory', async () => {
+    const result = await store.createNote({ body: 'To be removed' });
+    const filePath = store._noteFilePath(result.id);
+    await store.removeNote(result.id);
+    expect(store.getAllNotes()).toEqual([]);
+    await expect(fs.access(filePath)).rejects.toThrow();
+  });
+});
