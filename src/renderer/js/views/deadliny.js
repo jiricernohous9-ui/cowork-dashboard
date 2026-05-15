@@ -360,8 +360,8 @@ export async function renderDeadliny(root) {
   // Effective deadline source: prefer store tasks, fall back to JSON deadlines
   const effectiveDeadliny = storeDeadlines ?? deadliny;
 
-  // Persist sort preference
-  let sortMode = localStorage.getItem('deadliny-sort') || 'date';
+  // Priority filter: 'all' | 'urgent' | 'high' | 'normal'
+  let prioFilter = localStorage.getItem('deadliny-prio-filter') || 'all';
 
   // Fetch GCal upcoming events (non-blocking — empty array if not connected)
   let gcalEvents = [];
@@ -370,6 +370,10 @@ export async function renderDeadliny(root) {
   } catch { /* silent */ }
 
   const render = () => {
+    // Count items per priority for chip badges
+    const counts = { urgent: 0, high: 0, normal: 0 };
+    for (const d of effectiveDeadliny) counts[d.priority || 'normal']++;
+
     root.innerHTML = `
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px">
         <input class="input" id="d-title-input" placeholder="+ nový deadline…" style="flex:1">
@@ -381,17 +385,25 @@ export async function renderDeadliny(root) {
         <button class="btn btn--sm" id="d-add">Přidat</button>
       </div>
 
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:18px">
-        <span style="color:var(--text-muted);font-size:12px">Řadit:</span>
-        <div class="sort-toggle">
-          <button class="sort-toggle__btn ${sortMode === 'date' ? 'is-active' : ''}" data-sort="date">📅 Datum</button>
-          <button class="sort-toggle__btn ${sortMode === 'priority' ? 'is-active' : ''}" data-sort="priority">🔴 Priorita</button>
-        </div>
+      <div class="kanban__filters" id="d-prio-filters">
+        <span class="chip ${prioFilter === 'all' ? 'is-active' : ''}" data-prio-filter="all">Vše</span>
+        <span class="chip ${prioFilter === 'urgent' ? 'is-active' : ''}" data-prio-filter="urgent">🔴 Urgent${counts.urgent ? ` <b>${counts.urgent}</b>` : ''}</span>
+        <span class="chip ${prioFilter === 'high' ? 'is-active' : ''}" data-prio-filter="high">🟡 Důl.${counts.high ? ` <b>${counts.high}</b>` : ''}</span>
+        <span class="chip ${prioFilter === 'normal' ? 'is-active' : ''}" data-prio-filter="normal">⚪ Norm.${counts.normal ? ` <b>${counts.normal}</b>` : ''}</span>
       </div>
 
       <div id="d-groups"></div>
       <div id="d-gcal-status"></div>
     `;
+
+    // ── Priority filter chips ──
+    root.querySelectorAll('[data-prio-filter]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        prioFilter = chip.dataset.prioFilter;
+        localStorage.setItem('deadliny-prio-filter', prioFilter);
+        render();
+      });
+    });
 
     // ── Priority picker in toolbar ──
     let toolbarPrio = 'normal';
@@ -403,15 +415,6 @@ export async function renderDeadliny(root) {
     };
     root.querySelectorAll('#toolbar-prio .prio-picker__btn').forEach(btn => {
       btn.addEventListener('click', () => { toolbarPrio = btn.dataset.prio; updateToolbarPicker(); });
-    });
-
-    // ── Sort toggle ──
-    root.querySelectorAll('.sort-toggle__btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        sortMode = btn.dataset.sort;
-        localStorage.setItem('deadliny-sort', sortMode);
-        render();
-      });
     });
 
     // ── Add deadline ──
@@ -428,56 +431,47 @@ export async function renderDeadliny(root) {
     root.querySelector('#d-add').addEventListener('click', addDeadline);
     titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') addDeadline(); });
 
-    // ── Render groups ──
+    // ── Apply priority filter ──
+    const filtered = prioFilter === 'all'
+      ? effectiveDeadliny
+      : effectiveDeadliny.filter(d => (d.priority || 'normal') === prioFilter);
+
+    // ── Render groups (always by date) ──
     const container = root.querySelector('#d-groups');
+    const groups = groupByDate(filtered, todayIso);
+    const groupOrder = ['overdue', 'today', 'thisWeek', 'thisMonth', 'later', 'noDate'];
 
-    if (sortMode === 'date') {
-      const groups = groupByDate(effectiveDeadliny, todayIso);
-      const groupOrder = ['overdue', 'today', 'thisWeek', 'thisMonth', 'later', 'noDate'];
-      for (const key of groupOrder) {
-        const items = groups[key];
-        const gcalForGroup = getGcalForGroup(key, gcalEvents, todayIso);
-        if (!items.length && !gcalForGroup.length) continue;
+    // GCal events only shown when filter is 'all'
+    const visibleGcal = prioFilter === 'all' ? gcalEvents : [];
 
-        const section = document.createElement('section');
-        section.style.marginBottom = '18px';
-        const heading = document.createElement('div');
-        heading.className = 'section-label';
-        heading.textContent = DATE_GROUP_LABELS[key];
-        section.appendChild(heading);
+    for (const key of groupOrder) {
+      const items = groups[key];
+      const gcalForGroup = getGcalForGroup(key, visibleGcal, todayIso);
+      if (!items.length && !gcalForGroup.length) continue;
 
-        const list = document.createElement('div');
-        list.className = 'deadline-list';
+      const section = document.createElement('section');
+      section.style.marginBottom = '18px';
+      const heading = document.createElement('div');
+      heading.className = 'section-label';
+      heading.textContent = DATE_GROUP_LABELS[key];
+      section.appendChild(heading);
 
-        const merged = mergeByDate(items, gcalForGroup);
-        for (const entry of merged) {
-          if (entry._isGcal) list.appendChild(renderGcalItem(entry));
-          else list.appendChild(renderDeadlineItem(entry, areas, todayIso, root));
-        }
-        section.appendChild(list);
-        container.appendChild(section);
+      const list = document.createElement('div');
+      list.className = 'deadline-list';
+
+      const merged = mergeByDate(items, gcalForGroup);
+      for (const entry of merged) {
+        if (entry._isGcal) list.appendChild(renderGcalItem(entry));
+        else list.appendChild(renderDeadlineItem(entry, areas, todayIso, root));
       }
-    } else {
-      const groups = groupByPriority(effectiveDeadliny, todayIso);
-      for (const [key, label] of Object.entries(PRIORITY_GROUP_LABELS)) {
-        const items = groups[key];
-        if (!items.length) continue;
-        const section = document.createElement('section');
-        section.style.marginBottom = '18px';
-        const heading = document.createElement('div');
-        heading.className = 'section-label';
-        heading.textContent = label;
-        section.appendChild(heading);
-        const list = document.createElement('div');
-        list.className = 'deadline-list';
-        for (const d of items) list.appendChild(renderDeadlineItem(d, areas, todayIso, root));
-        section.appendChild(list);
-        container.appendChild(section);
-      }
+      section.appendChild(list);
+      container.appendChild(section);
     }
 
-    if (!effectiveDeadliny.length && !gcalEvents.length) {
-      container.innerHTML = '<div class="empty">Žádné deadliny. Klikni na "+ Přidat".</div>';
+    if (!filtered.length && !visibleGcal.length) {
+      container.innerHTML = prioFilter === 'all'
+        ? '<div class="empty">Žádné deadliny. Klikni na "+ Přidat".</div>'
+        : `<div class="empty">Žádné deadliny s touto prioritou.</div>`;
     }
 
     // ── GCal status bar ──
