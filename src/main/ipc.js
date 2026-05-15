@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron';
+import path from 'node:path';
 import * as calendar from './services/calendar.js';
 
 export function registerIpc({ reminders, deadliny, notes, config, store }) {
@@ -36,7 +37,14 @@ export function registerIpc({ reminders, deadliny, notes, config, store }) {
     ipcMain.handle('store:getDeadlines',   ()                       => store.getDeadlines());
     ipcMain.handle('store:getTasksByArea', (_e, area)               => store.getTasksByArea(area));
     ipcMain.handle('store:updateTask',     (_e, id, changes)        => store.updateTask(id, changes));
-    ipcMain.handle('store:addTask',        (_e, filePath, section, taskLine) => store.addTask(filePath, section, taskLine));
+    ipcMain.handle('store:addTask', (_e, filePath, section, taskLine) => {
+      const vaultDir = path.resolve(store.vaultDir);
+      const resolved = path.resolve(filePath);
+      if (resolved !== vaultDir && !resolved.startsWith(vaultDir + path.sep)) {
+        throw new Error(`store:addTask path outside vault: ${filePath}`);
+      }
+      return store.addTask(resolved, section, taskLine);
+    });
     ipcMain.handle('store:removeTask',     (_e, id)                 => store.removeTask(id));
     ipcMain.handle('store:searchTasks',    (_e, query)              => store.searchTasks(query));
     ipcMain.handle('store:getDailyNote',    (_e, date)               => store.getDailyNote(date));

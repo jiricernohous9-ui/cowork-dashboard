@@ -69,6 +69,8 @@ export class MarkdownStore extends EventEmitter {
     this._db = null;
   }
 
+  get vaultDir() { return this._vaultDir; }
+
   // ---------------------------------------------------------------------------
   // Lifecycle
   // ---------------------------------------------------------------------------
@@ -268,6 +270,11 @@ export class MarkdownStore extends EventEmitter {
     gcalEventId = null,
     type = 'reminder',
   }) {
+    title    = this._singleLine(title) || 'Untitled';
+    if (area)        area        = this._singleLine(area);
+    if (gcalEventId) gcalEventId = this._singleLine(gcalEventId);
+    if (notes)       notes       = this._singleLine(notes);
+
     // Generate a unique ID
     const prefix = type === 'deadline' ? 'ddl' : 'rem';
     const id = `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -304,18 +311,54 @@ export class MarkdownStore extends EventEmitter {
     return { id, filePath };
   }
 
+  /** @private
+   * Write a file only if it does not already exist on disk.
+   * Handles watcher suppression and in-memory update.
+   */
+  async _ensureFileWithContent(filePath, text) {
+    this._writingPaths.add(filePath);
+    try {
+      await fs.writeFile(filePath, text, { encoding: 'utf8', flag: 'wx' }); // exclusive create
+      // Written successfully — update in-memory map and SQLite index
+      const parsed = parseFile(text);
+      this._files.set(filePath, parsed);
+      this._indexFile(filePath, parsed);
+      // Set watcher-suppression timer
+      if (this._writingTimers.has(filePath)) clearTimeout(this._writingTimers.get(filePath));
+      this._writingTimers.set(filePath, setTimeout(() => {
+        this._writingPaths.delete(filePath);
+        this._writingTimers.delete(filePath);
+      }, 500));
+    } catch (err) {
+      // If we failed to write, clear the suppression flag immediately
+      this._writingPaths.delete(filePath);
+      if (err.code === 'EEXIST') {
+        // File exists on disk but wasn't in memory — load it now
+        await this._loadFile(filePath);
+        return;
+      }
+      throw err;
+    }
+  }
+
   /** @private */
   async _ensureProjectFile(filePath, area) {
-    const text = `---\ntype: project\narea: ${area}\n---\n\n# ${area}\n\n## Open tasks\n\n`;
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await this._writeFile(filePath, text);
+    return this._enqueueWrite(filePath, async () => {
+      if (this._files.has(filePath)) return; // already loaded by an earlier queue entry
+      const text = `---\ntype: project\narea: ${area}\n---\n\n# ${area}\n\n## Open tasks\n\n`;
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await this._ensureFileWithContent(filePath, text);
+    });
   }
 
   /** @private */
   async _ensureInboxFile(filePath) {
-    const text = `---\ntype: inbox\n---\n\n# Inbox\n\n## Tasks\n\n`;
-    await fs.mkdir(path.dirname(filePath), { recursive: true });
-    await this._writeFile(filePath, text);
+    return this._enqueueWrite(filePath, async () => {
+      if (this._files.has(filePath)) return; // already loaded by an earlier queue entry
+      const text = `---\ntype: inbox\n---\n\n# Inbox\n\n## Tasks\n\n`;
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      await this._ensureFileWithContent(filePath, text);
+    });
   }
 
   /**
@@ -612,5 +655,11 @@ export class MarkdownStore extends EventEmitter {
     }
     await walk(dir);
     return results;
+  }
+
+  /** @private — strip CR/LF from a value that must stay on one line */
+  _singleLine(s) {
+    if (s == null) return s;
+    return String(s).replace(/[\r\n]/g, ' ').trim();
   }
 }

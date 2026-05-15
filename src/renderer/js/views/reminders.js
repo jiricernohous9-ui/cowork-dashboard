@@ -89,7 +89,7 @@ function openReminderModal(reminder, areas, { fromStore = false } = {}) {
           notes: modal.querySelector('#m-notes').value,
         };
         if (isNew) {
-          const usingStore = fromStore || (state.storeTasks && state.storeTasks.length > 0);
+          const usingStore = fromStore || state.storeEnabled;
           if (usingStore && window.api?.store) {
             await window.api.store.createTask({ ...data, type: 'reminder' });
           } else {
@@ -121,7 +121,7 @@ export function renderReminders(root) {
   const thresholds = config.urgencyThresholds;
 
   // Prefer store tasks (markdown-backed) when available; fall back to JSON reminders
-  const taskSource = (storeTasks && storeTasks.length > 0) ? storeTasks : reminders;
+  const taskSource = state.storeEnabled ? storeTasks : reminders;
 
   const filtered = filters.area === 'all'
     ? taskSource
@@ -181,7 +181,7 @@ export function renderReminders(root) {
     const title = titleEl.value.trim();
     if (!title) return;
     try {
-      const usingStore = state.storeTasks && state.storeTasks.length > 0;
+      const usingStore = state.storeEnabled;
       if (usingStore && window.api?.store) {
         await window.api.store.createTask({
           title,
@@ -231,7 +231,7 @@ export function renderReminders(root) {
           // use store only when storeTasks is actually populated, not just because
           // window.api.store exists — a JSON-backed reminder ID won't exist in the
           // store and the update would silently no-op (data loss).
-          const usingStore = state.storeTasks && state.storeTasks.length > 0;
+          const usingStore = state.storeEnabled;
           if (usingStore) {
             await window.api.store.updateTask(id, { status: newStatus });
           } else {
@@ -257,7 +257,7 @@ export function renderReminders(root) {
       if (e.target.closest('.sortable-dragging')) return;
       const id = cardEl.dataset.id;
       // Prefer store tasks (markdown-backed); fall back to JSON reminders
-      const usingStore = state.storeTasks && state.storeTasks.length > 0;
+      const usingStore = state.storeEnabled;
       const source = usingStore ? state.storeTasks : state.reminders;
       const r = source.find(x => x.id === id);
       if (!r) return;

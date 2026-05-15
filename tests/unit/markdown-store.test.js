@@ -482,4 +482,73 @@ describe('MarkdownStore — createTask', () => {
     expect(found).toBeDefined();
     expect(found.title).toBe('Retrievable task');
   });
+
+  it('_ensureInboxFile does not overwrite existing inbox.md content', async () => {
+    // inbox.md already exists with real content from fixture
+    const inboxPath = path.join(tmpDir, 'inbox.md');
+    const originalContent = await fs.readFile(inboxPath, 'utf8');
+    expect(originalContent).toContain('task-inbox-001');
+
+    // createTask triggers the _ensureInboxFile path (file is already in memory,
+    // but let's force the EEXIST path by removing from memory map and keeping disk file)
+    store._files.delete(inboxPath);
+
+    const { id } = await store.createTask({ title: 'No-overwrite test', type: 'reminder' });
+    const text = await fs.readFile(inboxPath, 'utf8');
+    // Original content must still be present
+    expect(text).toContain('task-inbox-001');
+    // New task must also be present
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('_ensureProjectFile does not overwrite existing projects/<area>.md content', async () => {
+    // projects/RWTH.md already exists with tasks
+    const rwthPath = path.join(tmpDir, 'projects', 'RWTH.md');
+    const originalContent = await fs.readFile(rwthPath, 'utf8');
+    expect(originalContent).toContain('task-rwth-001');
+
+    // Force re-ensure by removing from memory map while keeping the disk file
+    store._files.delete(rwthPath);
+
+    const { id } = await store.createTask({
+      title: 'No-overwrite project test',
+      type: 'deadline',
+      area: 'RWTH',
+    });
+    const text = await fs.readFile(rwthPath, 'utf8');
+    // Existing content preserved
+    expect(text).toContain('task-rwth-001');
+    // New task added
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('createTask strips newlines from title', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'Bad\ntitle\nnewline',
+      type: 'reminder',
+    });
+    const text = await fs.readFile(filePath, 'utf8');
+    // The line containing our task id must not have a raw newline in the title portion
+    const taskLineMatch = text.match(/- \[.\] (.+?) <!-- id:/);
+    expect(taskLineMatch).not.toBeNull();
+    expect(taskLineMatch[1]).not.toContain('\n');
+    expect(taskLineMatch[1]).not.toContain('\r');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('createTask strips newlines from notes', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'Task with multiline notes',
+      type: 'reminder',
+      notes: 'line1\nline2',
+    });
+    const text = await fs.readFile(filePath, 'utf8');
+    // Find the notes sub-bullet line
+    const notesMatch = text.match(/📝 (.+)/);
+    expect(notesMatch).not.toBeNull();
+    // The notes value on that line must not contain a raw newline
+    expect(notesMatch[1]).not.toContain('\n');
+    expect(notesMatch[1]).not.toContain('\r');
+    expect(text).toContain(`id:${id}`);
+  });
 });

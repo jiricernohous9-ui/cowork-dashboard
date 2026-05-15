@@ -137,7 +137,7 @@ function openDeadlineModal(deadline, areas) {
           priority: selectedPrio,
         };
         if (!data.title) { toast('Zadej název deadlinu'); return; }
-        const usingStore = state.storeTasks && state.storeTasks.length > 0;
+        const usingStore = state.storeEnabled;
         if (isNew) {
           if (usingStore && window.api?.store) {
             const { id } = await window.api.store.createTask({ ...data, deadline: data.date, type: 'deadline' });
@@ -228,7 +228,7 @@ function openDeadlineModal(deadline, areas) {
         if (d.gcalEventId) {
           try { await window.api.calendar.deleteDeadlineEvent(d.gcalEventId); } catch { /* silent */ }
         }
-        const usingStore = state.storeTasks && state.storeTasks.length > 0;
+        const usingStore = state.storeEnabled;
         if (usingStore && window.api?.store) {
           await window.api.store.removeTask(d.id);
         } else {
@@ -344,7 +344,7 @@ export async function renderDeadliny(root) {
   // Fall back to JSON deadlines if the store has no tasks yet.
   // Note: store tasks use `deadline` (date string); JSON deadlines use `date`.
   // We normalise store tasks to the shape expected by the existing render helpers.
-  const storeDeadlines = (storeTasks && storeTasks.length > 0)
+  const storeDeadlines = state.storeEnabled
     ? storeTasks
         .filter(t => t.deadline)
         .map(t => ({
