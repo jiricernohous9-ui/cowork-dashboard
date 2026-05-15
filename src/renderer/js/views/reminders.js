@@ -89,8 +89,12 @@ function openReminderModal(reminder, areas, { fromStore = false } = {}) {
           notes: modal.querySelector('#m-notes').value,
         };
         if (isNew) {
-          // New tasks always go through the JSON API for now (Phase 5 will migrate addTask)
-          await window.api.reminders.add(data);
+          const usingStore = fromStore || (state.storeTasks && state.storeTasks.length > 0);
+          if (usingStore && window.api?.store) {
+            await window.api.store.createTask({ ...data, type: 'reminder' });
+          } else {
+            await window.api.reminders.add(data);
+          }
         } else if (fromStore && window.api.store) {
           // Store-backed task — persist changes back to the markdown vault
           await window.api.store.updateTask(r.id, data);
@@ -177,11 +181,21 @@ export function renderReminders(root) {
     const title = titleEl.value.trim();
     if (!title) return;
     try {
-      await window.api.reminders.add({
-        title,
-        area: areaEl.value || null,
-        deadline: dateEl.value || null,
-      });
+      const usingStore = state.storeTasks && state.storeTasks.length > 0;
+      if (usingStore && window.api?.store) {
+        await window.api.store.createTask({
+          title,
+          area: areaEl.value || null,
+          deadline: dateEl.value || null,
+          type: 'reminder',
+        });
+      } else {
+        await window.api.reminders.add({
+          title,
+          area: areaEl.value || null,
+          deadline: dateEl.value || null,
+        });
+      }
       titleEl.value = '';
       dateEl.value = '';
       await refreshAll();

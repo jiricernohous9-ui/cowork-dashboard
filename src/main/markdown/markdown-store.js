@@ -251,6 +251,74 @@ export class MarkdownStore extends EventEmitter {
   }
 
   /**
+   * Create a new task in the vault and return its ID and file path.
+   *
+   * @param {{ title:string, area?:string|null, deadline?:string|null, status?:string,
+   *           notes?:string|null, priority?:string, gcalEventId?:string|null,
+   *           type?:'reminder'|'deadline' }} options
+   * @returns {Promise<{ id:string, filePath:string }>}
+   */
+  async createTask({
+    title,
+    area = null,
+    deadline = null,
+    status = 'todo',
+    notes = null,
+    priority = 'normal',
+    gcalEventId = null,
+    type = 'reminder',
+  }) {
+    // Generate a unique ID
+    const prefix = type === 'deadline' ? 'ddl' : 'rem';
+    const id = `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+
+    // Build task line
+    const statusChar = status === 'done' ? 'x' : status === 'doing' ? '/' : ' ';
+    let line = `- [${statusChar}] ${title}`;
+    if (deadline) line += ` >${deadline}`;
+    if (area) line += ` #${area}`;
+    if (priority === 'urgent') line += ` ⚡urgent`;
+    else if (priority === 'high') line += ` 🔥high`;
+    const idPart = gcalEventId ? `id:${id} gcal:${gcalEventId}` : `id:${id}`;
+    line += ` <!-- ${idPart} -->`;
+    if (notes && notes.trim()) line += `\n  - 📝 ${notes.trim()}`;
+
+    // Determine target file and section
+    let filePath;
+    let section;
+    if (type === 'deadline' && area) {
+      filePath = path.join(this._vaultDir, 'projects', `${area}.md`);
+      section = 'Open tasks';
+      if (!this._files.has(filePath)) {
+        await this._ensureProjectFile(filePath, area);
+      }
+    } else {
+      filePath = path.join(this._vaultDir, 'inbox.md');
+      section = 'Tasks';
+      if (!this._files.has(filePath)) {
+        await this._ensureInboxFile(filePath);
+      }
+    }
+
+    await this.addTask(filePath, section, line);
+    return { id, filePath };
+  }
+
+  /** @private */
+  async _ensureProjectFile(filePath, area) {
+    const text = `---\ntype: project\narea: ${area}\n---\n\n# ${area}\n\n## Open tasks\n\n`;
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await this._writeFile(filePath, text);
+  }
+
+  /** @private */
+  async _ensureInboxFile(filePath) {
+    const text = `---\ntype: inbox\n---\n\n# Inbox\n\n## Tasks\n\n`;
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await this._writeFile(filePath, text);
+  }
+
+  /**
    * Add a new task line to a specific file+section.
    *
    * @param {string} filePath   Absolute path

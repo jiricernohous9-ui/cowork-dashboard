@@ -332,3 +332,154 @@ describe('MarkdownStore — file watcher', () => {
     expect(tasks.some(t => t.id === 'task-ext-002')).toBe(true);
   }, 10000);
 });
+
+// ---------------------------------------------------------------------------
+
+describe('MarkdownStore — createTask', () => {
+  let tmpDir;
+  let store;
+
+  beforeEach(async () => {
+    tmpDir = await createTmpVault();
+    store = new MarkdownStore(tmpDir, { sqliteDbPath: ':memory:' });
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('reminder creates in inbox.md under Tasks section', async () => {
+    const { id, filePath } = await store.createTask({ title: 'Test reminder', type: 'reminder' });
+    expect(filePath).toBe(path.join(tmpDir, 'inbox.md'));
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('Test reminder');
+    expect(text).toContain(`id:${id}`);
+    // Should appear after the Tasks heading
+    const tasksIdx = text.indexOf('## Tasks');
+    const taskIdx = text.indexOf(`id:${id}`);
+    expect(taskIdx).toBeGreaterThan(tasksIdx);
+  });
+
+  it('deadline with area creates in projects/<area>.md under Open tasks', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'Area deadline',
+      type: 'deadline',
+      area: 'RWTH',
+      deadline: '2026-12-31',
+    });
+    expect(filePath).toBe(path.join(tmpDir, 'projects', 'RWTH.md'));
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('Area deadline');
+    expect(text).toContain(`id:${id}`);
+    const openTasksIdx = text.indexOf('## Open tasks');
+    const taskIdx = text.indexOf(`id:${id}`);
+    expect(taskIdx).toBeGreaterThan(openTasksIdx);
+  });
+
+  it('deadline without area creates in inbox.md', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'No-area deadline',
+      type: 'deadline',
+      deadline: '2026-11-01',
+    });
+    expect(filePath).toBe(path.join(tmpDir, 'inbox.md'));
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('No-area deadline');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('returned id has rem- prefix for reminders', async () => {
+    const { id } = await store.createTask({ title: 'Rem prefix test', type: 'reminder' });
+    expect(id).toMatch(/^rem-/);
+  });
+
+  it('returned id has ddl- prefix for deadlines', async () => {
+    const { id } = await store.createTask({ title: 'Ddl prefix test', type: 'deadline' });
+    expect(id).toMatch(/^ddl-/);
+  });
+
+  it('task line contains deadline date when provided', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'Task with date',
+      type: 'reminder',
+      deadline: '2026-09-01',
+    });
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('>2026-09-01');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('task line contains area when provided', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'Task with area',
+      type: 'reminder',
+      area: 'Invest',
+    });
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('#Invest');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('task line contains gcalEventId in comment when provided', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'GCal task',
+      type: 'deadline',
+      gcalEventId: 'gcal-abc-123',
+    });
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('gcal:gcal-abc-123');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('notes sub-bullet is appended when notes provided', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'Task with notes',
+      type: 'reminder',
+      notes: 'Remember to follow up',
+    });
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('Remember to follow up');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('_ensureProjectFile called when project file missing — creates file with proper structure', async () => {
+    const { id, filePath } = await store.createTask({
+      title: 'New area task',
+      type: 'deadline',
+      area: 'NewArea',
+    });
+    expect(filePath).toBe(path.join(tmpDir, 'projects', 'NewArea.md'));
+    const text = await fs.readFile(filePath, 'utf8');
+    // Should have frontmatter and Open tasks section
+    expect(text).toContain('type: project');
+    expect(text).toContain('area: NewArea');
+    expect(text).toContain('## Open tasks');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('_ensureInboxFile called when inbox.md missing — creates file with proper structure', async () => {
+    // Delete inbox.md so the store does not have it
+    await fs.rm(path.join(tmpDir, 'inbox.md'), { force: true });
+    await store.close();
+    // Recreate store without inbox.md
+    store = new MarkdownStore(tmpDir, { sqliteDbPath: ':memory:' });
+    await store.load();
+
+    const { id, filePath } = await store.createTask({ title: 'Inbox ensure test', type: 'reminder' });
+    expect(filePath).toBe(path.join(tmpDir, 'inbox.md'));
+    const text = await fs.readFile(filePath, 'utf8');
+    expect(text).toContain('type: inbox');
+    expect(text).toContain('## Tasks');
+    expect(text).toContain(`id:${id}`);
+  });
+
+  it('created task is retrievable via getAllTasks() after creation', async () => {
+    const { id } = await store.createTask({ title: 'Retrievable task', type: 'reminder' });
+    const tasks = store.getAllTasks();
+    const found = tasks.find(t => t.id === id);
+    expect(found).toBeDefined();
+    expect(found.title).toBe('Retrievable task');
+  });
+});

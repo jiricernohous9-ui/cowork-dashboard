@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('api', {
     getDailyNote:    (date)                      => invoke('store:getDailyNote', date),
     getProjectNote:  (area)                      => invoke('store:getProjectNote', area),
     createDailyNote: (date)                      => invoke('store:createDailyNote', date),
+    createTask:      (options)                   => invoke('store:createTask', options),
   },
   onStoreChanged:  (callback) => ipcRenderer.on('store:changed', callback),
   offStoreChanged: (callback) => ipcRenderer.removeListener('store:changed', callback),

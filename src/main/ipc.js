@@ -42,5 +42,6 @@ export function registerIpc({ reminders, deadliny, notes, config, store }) {
     ipcMain.handle('store:getDailyNote',    (_e, date)               => store.getDailyNote(date));
     ipcMain.handle('store:getProjectNote', (_e, area)               => store.getProjectNote(area));
     ipcMain.handle('store:createDailyNote',(_e, date)               => store.createDailyNote(date));
+    ipcMain.handle('store:createTask',     (_e, options)            => store.createTask(options));
   }
 }

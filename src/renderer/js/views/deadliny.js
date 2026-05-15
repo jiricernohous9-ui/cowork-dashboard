@@ -137,44 +137,89 @@ function openDeadlineModal(deadline, areas) {
           priority: selectedPrio,
         };
         if (!data.title) { toast('Zadej název deadlinu'); return; }
+        const usingStore = state.storeTasks && state.storeTasks.length > 0;
         if (isNew) {
-          const created = await window.api.deadliny.add(data);
-          // Sync to GCal if date set
-          if (created.date) {
-            try {
-              const area = state.config.areas.find(a => a.key === created.area);
-              const gcalId = await window.api.calendar.createDeadlineEvent({
-                id: created.id,
-                title: created.title,
-                date: created.date,
-                priority: created.priority,
-                areaLabel: area?.label || '',
-              });
-              if (gcalId) await window.api.deadliny.update(created.id, { gcalEventId: gcalId });
-            } catch { /* GCal sync failure is non-fatal */ }
+          if (usingStore && window.api?.store) {
+            const { id } = await window.api.store.createTask({ ...data, deadline: data.date, type: 'deadline' });
+            // Sync to GCal if date set
+            if (data.date) {
+              try {
+                const area = state.config.areas.find(a => a.key === data.area);
+                const gcalId = await window.api.calendar.createDeadlineEvent({
+                  id,
+                  title: data.title,
+                  date: data.date,
+                  priority: data.priority,
+                  areaLabel: area?.label || '',
+                });
+                if (gcalId) await window.api.store.updateTask(id, { gcalEventId: gcalId });
+              } catch { /* GCal sync failure is non-fatal */ }
+            }
+          } else {
+            const created = await window.api.deadliny.add(data);
+            // Sync to GCal if date set
+            if (created.date) {
+              try {
+                const area = state.config.areas.find(a => a.key === created.area);
+                const gcalId = await window.api.calendar.createDeadlineEvent({
+                  id: created.id,
+                  title: created.title,
+                  date: created.date,
+                  priority: created.priority,
+                  areaLabel: area?.label || '',
+                });
+                if (gcalId) await window.api.deadliny.update(created.id, { gcalEventId: gcalId });
+              } catch { /* GCal sync failure is non-fatal */ }
+            }
           }
         } else {
-          await window.api.deadliny.update(d.id, data);
-          // Handle GCal sync for edit
-          try {
-            // Delete old event if it exists
-            if (d.gcalEventId) {
-              await window.api.calendar.deleteDeadlineEvent(d.gcalEventId);
-              await window.api.deadliny.update(d.id, { gcalEventId: null });
-            }
-            // Create new event if new data has a date
-            if (data.date) {
-              const area = state.config.areas.find(a => a.key === data.area);
-              const gcalId = await window.api.calendar.createDeadlineEvent({
-                id: d.id,
-                title: data.title,
-                date: data.date,
-                priority: data.priority,
-                areaLabel: area?.label || '',
-              });
-              if (gcalId) await window.api.deadliny.update(d.id, { gcalEventId: gcalId });
-            }
-          } catch { /* GCal sync failure is non-fatal */ }
+          if (usingStore && window.api?.store) {
+            await window.api.store.updateTask(d.id, {
+              title: data.title,
+              deadline: data.date,
+              area: data.area,
+              notes: data.notes,
+              priority: data.priority,
+            });
+            // Handle GCal resync for store-backed edit
+            try {
+              if (d.gcalEventId) {
+                await window.api.calendar.deleteDeadlineEvent(d.gcalEventId);
+                await window.api.store.updateTask(d.id, { gcalEventId: null });
+              }
+              if (data.date) {
+                const area = state.config.areas.find(a => a.key === data.area);
+                const gcalId = await window.api.calendar.createDeadlineEvent({
+                  id: d.id,
+                  title: data.title,
+                  date: data.date,
+                  priority: data.priority,
+                  areaLabel: area?.label || '',
+                });
+                if (gcalId) await window.api.store.updateTask(d.id, { gcalEventId: gcalId });
+              }
+            } catch { /* GCal sync failure is non-fatal */ }
+          } else {
+            await window.api.deadliny.update(d.id, data);
+            // Handle GCal sync for edit
+            try {
+              if (d.gcalEventId) {
+                await window.api.calendar.deleteDeadlineEvent(d.gcalEventId);
+                await window.api.deadliny.update(d.id, { gcalEventId: null });
+              }
+              if (data.date) {
+                const area = state.config.areas.find(a => a.key === data.area);
+                const gcalId = await window.api.calendar.createDeadlineEvent({
+                  id: d.id,
+                  title: data.title,
+                  date: data.date,
+                  priority: data.priority,
+                  areaLabel: area?.label || '',
+                });
+                if (gcalId) await window.api.deadliny.update(d.id, { gcalEventId: gcalId });
+              }
+            } catch { /* GCal sync failure is non-fatal */ }
+          }
         }
         resolve('saved');
       },
@@ -183,7 +228,12 @@ function openDeadlineModal(deadline, areas) {
         if (d.gcalEventId) {
           try { await window.api.calendar.deleteDeadlineEvent(d.gcalEventId); } catch { /* silent */ }
         }
-        await window.api.deadliny.remove(d.id);
+        const usingStore = state.storeTasks && state.storeTasks.length > 0;
+        if (usingStore && window.api?.store) {
+          await window.api.store.removeTask(d.id);
+        } else {
+          await window.api.deadliny.remove(d.id);
+        }
         resolve('deleted');
       },
     });
