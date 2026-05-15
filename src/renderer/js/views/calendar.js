@@ -340,7 +340,7 @@ function renderAllDayStrip(root, allDayEvents, mode, dates, openEventModal) {
 
   const label = document.createElement('div');
   label.className = 'cal-allday__label';
-  label.textContent = 'celodenní';
+  label.textContent = 'celod.';
   strip.appendChild(label);
 
   if (mode === 'day') {
@@ -799,10 +799,13 @@ export async function renderCalendar(root) {
   wrapper.className = 'cal-view';
   root.appendChild(wrapper);
 
-  // Mode segmented control
+  // Top control row: mode selector (left) + new event button (right)
+  const topRow = document.createElement('div');
+  topRow.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-shrink:0';
+
   const segCtrl = document.createElement('div');
   segCtrl.className = 'seg-ctrl';
-  segCtrl.style.cssText = 'margin-bottom:14px;width:fit-content;flex-shrink:0';
+  // no margin-bottom — topRow handles vertical spacing
 
   const MODES = [
     { key: 'day',   label: 'Den'    },
@@ -825,15 +828,15 @@ export async function renderCalendar(root) {
     });
     segCtrl.appendChild(btn);
   }
-  wrapper.appendChild(segCtrl);
 
-  // "+ New event" button
   const newBtn = document.createElement('button');
   newBtn.className = 'btn btn--sm';
-  newBtn.style.cssText = 'position:absolute;right:28px;top:24px;z-index:5';
   newBtn.textContent = '+ Nová událost';
   newBtn.addEventListener('click', () => openEventModal(null));
-  root.appendChild(newBtn);
+
+  topRow.appendChild(segCtrl);
+  topRow.appendChild(newBtn);
+  wrapper.appendChild(topRow);
 
   // Content area
   const content = document.createElement('div');

@@ -49,9 +49,11 @@
 .cal-allday--day  { grid-template-columns: 52px 1fr; }
 .cal-allday--week { grid-template-columns: 52px repeat(7, 1fr); }
 .cal-allday__label {
-  padding: 4px 8px; font-size: 10px;
+  padding: 4px 6px; font-size: 9px;
   color: var(--text-dimmed); text-align: right;
-  line-height: 20px; user-select: none;
+  user-select: none;
+  overflow: hidden; white-space: nowrap;
+  align-self: flex-start; padding-top: 6px;
 }
 .cal-allday__col { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 2px; }
 .cal-allday-event {
