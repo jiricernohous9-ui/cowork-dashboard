@@ -376,11 +376,6 @@ export async function renderDeadliny(root) {
     root.innerHTML = `
       <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px">
         <input class="input" id="d-title-input" placeholder="+ nový deadline…" style="flex:1">
-        <div class="prio-picker" id="toolbar-prio">
-          <button type="button" class="prio-picker__btn is-active--normal" data-prio="normal">⚪ Norm.</button>
-          <button type="button" class="prio-picker__btn" data-prio="high">🟡 Důl.</button>
-          <button type="button" class="prio-picker__btn" data-prio="urgent">🔴 Urgent</button>
-        </div>
         <button class="btn btn--sm" id="d-add">Přidat</button>
       </div>
 
@@ -404,24 +399,12 @@ export async function renderDeadliny(root) {
       });
     });
 
-    // ── Priority picker in toolbar ──
-    let toolbarPrio = 'normal';
-    const updateToolbarPicker = () => {
-      root.querySelectorAll('#toolbar-prio .prio-picker__btn').forEach(btn => {
-        const p = btn.dataset.prio;
-        btn.className = 'prio-picker__btn' + (p === toolbarPrio ? ` is-active--${p}` : '');
-      });
-    };
-    root.querySelectorAll('#toolbar-prio .prio-picker__btn').forEach(btn => {
-      btn.addEventListener('click', () => { toolbarPrio = btn.dataset.prio; updateToolbarPicker(); });
-    });
-
-    // ── Add deadline ──
+    // ── Add deadline — opens modal directly for all details incl. priority ──
     const titleInput = root.querySelector('#d-title-input');
     const addDeadline = async () => {
       const title = titleInput.value.trim();
       if (!title) return;
-      const d = { title, date: '', area: null, notes: '', priority: toolbarPrio };
+      const d = { title, date: '', area: null, notes: '', priority: 'normal' };
       await openDeadlineModal(d, areas);
       titleInput.value = '';
       await refreshAll();
