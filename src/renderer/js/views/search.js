@@ -119,9 +119,8 @@ export async function renderSearch(root) {
       return;
     }
 
-    resultsEl.innerHTML = `<p style="color:var(--text-secondary);font-size:13px">Hledám…</p>`;
-
     debounceTimer = setTimeout(async () => {
+      resultsEl.innerHTML = `<p style="color:var(--text-secondary);font-size:13px">Hledám…</p>`;
       try {
         const tasks = await window.api.store.searchTasks(query);
         if (tasks.length === 0) {
