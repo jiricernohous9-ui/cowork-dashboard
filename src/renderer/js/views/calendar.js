@@ -370,6 +370,12 @@ function attachDragHandlers(root, state) {
   const allCols = root.querySelectorAll('.cal-col');
   if (!allCols.length) return;
 
+  // Create AbortController so all document listeners can be removed when the view re-renders
+  const ac = new AbortController();
+  const { signal } = ac;
+  // Store on root so renderContent can abort on next render
+  root._calDragAC = ac;
+
   let dragging    = null;  // { el, ev, durationMins, offsetMins, col, _snapStart, _snapEnd, _targetCol }
   let ghost       = null;
   let snapPreview = null;
@@ -447,7 +453,7 @@ function attachDragHandlers(root, state) {
     const targetCol  = getColUnder(e.clientX) || dragging.col;
     const rawMins    = clientYToMins(targetCol, e.clientY) - Math.round(dragging.offsetMins / SNAP_MINS) * SNAP_MINS;
     const snapStart  = Math.max(0, Math.round(rawMins / SNAP_MINS) * SNAP_MINS);
-    const snapEnd    = snapStart + dragging.durationMins;
+    const snapEnd    = Math.min(snapStart + dragging.durationMins, 24 * 60);
 
     // Move snap preview to target column
     if (snapPreview.parentElement !== targetCol) {
@@ -460,7 +466,7 @@ function attachDragHandlers(root, state) {
     dragging._snapStart  = snapStart;
     dragging._snapEnd    = snapEnd;
     dragging._targetCol  = targetCol;
-  });
+  }, { signal });
 
   document.addEventListener('mouseup', async (e) => {
     if (!dragging) return;
@@ -498,7 +504,7 @@ function attachDragHandlers(root, state) {
       const { toast } = await import('../components/toast.js');
       toast('Nepodařilo se přesunout: ' + err.message);
     }
-  });
+  }, { signal });
 
   // ── Resize (drag bottom handle) ───────────────────────────────────────────
   let resizing = null; // { el, ev, col }
@@ -536,7 +542,7 @@ function attachDragHandlers(root, state) {
     if (timeEl) timeEl.textContent = `${fmtTime(ev.start)} – ${minsToTimeStr(snapEnd)}`;
 
     resizing._snapEnd = snapEnd;
-  });
+  }, { signal });
 
   document.addEventListener('mouseup', async () => {
     if (!resizing) return;
@@ -559,14 +565,13 @@ function attachDragHandlers(root, state) {
       const { toast } = await import('../components/toast.js');
       toast('Chyba při změně délky: ' + err.message);
     }
-  });
+  }, { signal });
 }
 
 function buildLocalISO(dateIso, totalMins) {
   const h   = Math.floor(totalMins / 60);
   const min = totalMins % 60;
-  const d   = new Date(`${dateIso}T${String(h).padStart(2,'00')}:${String(min).padStart(2,'00')}:00`);
-  return d.toISOString();
+  return `${dateIso}T${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:00`;
 }
 
 // ── Week view ─────────────────────────────────────────────────────────────────
@@ -845,6 +850,8 @@ export async function renderCalendar(root) {
   let renderGen = 0;
   async function renderContent() {
     const gen = ++renderGen;
+    // Abort any active drag listeners from previous render
+    if (content._calDragAC) { content._calDragAC.abort(); content._calDragAC = null; }
     content.innerHTML = '';
     const freshState = await getState();
     if (mode === 'day') {
