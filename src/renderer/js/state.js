@@ -64,14 +64,12 @@ export function calendarToArea(cal) {
   return { key, label: cal.summary, color: cal.backgroundColor, calendarId: cal.id };
 }
 
-// Returns area calendars only — excludes shared user calendars (email-format IDs)
-// and utility calendars (holidays etc.) that shouldn't appear as dashboard areas.
+// Returns area calendars only — excludes utility calendars (holidays etc.)
+// Shared user calendars (e.g. girlfriend's calendar) ARE included so they appear
+// as toggleable areas in the sidebar.
 function isAreaCalendar(cal) {
-  const id = cal.id;
   // exclude holiday/utility calendars (contain #holiday@ in ID)
-  if (id.includes('#holiday@')) return false;
-  // exclude foreign shared calendars (email format but not primary, e.g. linda@gmail.com)
-  if (!cal.primary && /^[^@]+@[^.]+\.[^.@]+$/.test(id) && !id.includes('calendar.google.com')) return false;
+  if (cal.id.includes('#holiday@')) return false;
   return true;
 }
 
