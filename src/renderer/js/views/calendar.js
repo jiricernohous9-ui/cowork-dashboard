@@ -364,9 +364,150 @@ function buildAllDayEl(ev, openEventModal) {
   return el;
 }
 
-// ── Stub for drag (implemented in Task 9) ────────────────────────────────────
+// ── Drag & drop — move events ─────────────────────────────────────────────────
+
 function attachDragHandlers(root, state) {
-  // Stub — full implementation added in Task 9
+  const allCols = root.querySelectorAll('.cal-col');
+  if (!allCols.length) return;
+
+  let dragging    = null;  // { el, ev, durationMins, offsetMins, col, _snapStart, _snapEnd, _targetCol }
+  let ghost       = null;
+  let snapPreview = null;
+
+  function getColUnder(clientX) {
+    for (const col of allCols) {
+      const rect = col.getBoundingClientRect();
+      if (clientX >= rect.left && clientX <= rect.right) return col;
+    }
+    return null;
+  }
+
+  function clientYToMins(col, clientY) {
+    const rect      = col.getBoundingClientRect();
+    const scroll    = col.closest('.cal-scroll');
+    const scrollTop = scroll ? scroll.scrollTop : 0;
+    const relY      = clientY - rect.top + scrollTop;
+    const rawMins   = Math.round((relY / PX_PER_MIN) / SNAP_MINS) * SNAP_MINS;
+    return Math.max(0, Math.min(rawMins, 23 * 60 + 45));
+  }
+
+  // Attach mousedown to every event (but not the resize handle)
+  for (const eventEl of root.querySelectorAll('.cal-event')) {
+    eventEl.addEventListener('mousedown', (e) => {
+      if (e.target.dataset.resize) return; // handled by Task 10
+      e.preventDefault();
+
+      const evId  = eventEl.dataset.eventId;
+      const calId = eventEl.dataset.calId;
+      const ev    = state.calendarEvents.find(x => x.id === evId && x.calendarId === calId);
+      if (!ev || ev.isAllDay) return;
+
+      const col       = eventEl.closest('.cal-col');
+      if (!col) return;
+
+      const startMins = parseInt(eventEl.dataset.startMin, 10);
+      const endMins   = parseInt(eventEl.dataset.endMin, 10);
+      const colRect   = col.getBoundingClientRect();
+      const scroll    = col.closest('.cal-scroll');
+      const scrollTop = scroll ? scroll.scrollTop : 0;
+      const relY      = e.clientY - colRect.top + scrollTop;
+      const offsetMins = relY / PX_PER_MIN - startMins;
+
+      // Ghost (floating label following cursor)
+      ghost = document.createElement('div');
+      ghost.className = 'cal-drag-ghost';
+      ghost.textContent = ev.summary;
+      document.body.appendChild(ghost);
+
+      // Snap preview (shown on target column)
+      snapPreview = document.createElement('div');
+      snapPreview.className = 'cal-snap-preview';
+      col.appendChild(snapPreview);
+
+      eventEl.classList.add('is-dragging');
+
+      dragging = {
+        el: eventEl, ev,
+        startMins, endMins,
+        durationMins: endMins - startMins,
+        offsetMins, col,
+      };
+    });
+  }
+
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+
+    // Move ghost label
+    ghost.style.left = `${e.clientX + 12}px`;
+    ghost.style.top  = `${e.clientY + 8}px`;
+
+    // Find target column
+    const targetCol  = getColUnder(e.clientX) || dragging.col;
+    const rawMins    = clientYToMins(targetCol, e.clientY) - Math.round(dragging.offsetMins / SNAP_MINS) * SNAP_MINS;
+    const snapStart  = Math.max(0, Math.round(rawMins / SNAP_MINS) * SNAP_MINS);
+    const snapEnd    = snapStart + dragging.durationMins;
+
+    // Move snap preview to target column
+    if (snapPreview.parentElement !== targetCol) {
+      targetCol.appendChild(snapPreview);
+    }
+    snapPreview.style.top    = `${snapStart * PX_PER_MIN}px`;
+    snapPreview.style.height = `${dragging.durationMins * PX_PER_MIN}px`;
+
+    ghost.textContent = `${dragging.ev.summary}  ${minsToTimeStr(snapStart)} – ${minsToTimeStr(snapEnd)}`;
+    dragging._snapStart  = snapStart;
+    dragging._snapEnd    = snapEnd;
+    dragging._targetCol  = targetCol;
+  });
+
+  document.addEventListener('mouseup', async (e) => {
+    if (!dragging) return;
+    const { el, ev, _snapStart: snapStart, _snapEnd: snapEnd, _targetCol: targetCol } = dragging;
+
+    // Cleanup UI
+    el.classList.remove('is-dragging');
+    ghost.remove();
+    snapPreview.remove();
+    ghost       = null;
+    snapPreview = null;
+    dragging    = null;
+
+    if (snapStart == null || !targetCol) return;
+
+    const targetDate = targetCol.dataset.date;
+    const origDate   = (ev.start || '').slice(0, 10);
+    if (targetDate === origDate && snapStart === isoToMins(ev.start)) return;
+
+    // Build new ISO start/end
+    const newStartISO = buildLocalISO(targetDate, snapStart);
+    const newEndISO   = buildLocalISO(targetDate, snapEnd);
+
+    // Optimistic update in state
+    const idx = state.calendarEvents.findIndex(x => x.id === ev.id);
+    if (idx !== -1) {
+      state.calendarEvents[idx] = { ...state.calendarEvents[idx], start: newStartISO, end: newEndISO };
+    }
+
+    try {
+      await window.api.calendar.moveEvent(ev.calendarId, ev.id, newStartISO, newEndISO, false);
+    } catch (err) {
+      // Rollback
+      if (idx !== -1) state.calendarEvents[idx] = ev;
+      const { toast } = await import('../components/toast.js');
+      toast('Nepodařilo se přesunout: ' + err.message);
+    }
+  });
+
+  // ── Resize (drag bottom handle) — added in Task 10 ──────────────────────────
+}
+
+function buildLocalISO(dateIso, totalMins) {
+  const h   = Math.floor(totalMins / 60);
+  const min = totalMins % 60;
+  const d   = new Date(`${dateIso}T${String(h).padStart(2,'00')}:${String(min).padStart(2,'00')}:00`);
+  return d.toISOString();
 }
 
 // ── Week view ─────────────────────────────────────────────────────────────────
