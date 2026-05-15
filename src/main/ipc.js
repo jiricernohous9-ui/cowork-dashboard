@@ -4,7 +4,7 @@ import os from 'node:os';
 import fs from 'node:fs/promises';
 import * as calendar from './services/calendar.js';
 import matter from 'gray-matter';
-import { buildFileMap, writeFiles } from '../migration/json-to-markdown.js';
+import { buildFileMap, writeFiles } from './migration/json-to-markdown.js';
 
 async function _loadJsonArray(filePath) {
   try {
