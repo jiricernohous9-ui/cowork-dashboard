@@ -5,15 +5,16 @@
   "main": "src/main/index.js",
   "type": "module",
   "scripts": {
-    "dev": "npx @electron/rebuild -f -w better-sqlite3 --silent 2>/dev/null; electron .",
-    "test": "npm rebuild better-sqlite3 --silent && vitest run",
-    "test:watch": "npm rebuild better-sqlite3 --silent && vitest",
+    "dev": "electron-rebuild -f -w better-sqlite3 && electron .",
+    "test": "npm rebuild better-sqlite3 && vitest run",
+    "test:watch": "npm rebuild better-sqlite3 && vitest",
     "test:e2e": "playwright test",
     "build": "electron-builder",
     "build:mac": "electron-builder --mac",
     "migrate": "node src/main/migration/json-to-markdown.js"
   },
   "devDependencies": {
+    "@electron/rebuild": "^4.0.4",
     "@playwright/test": "^1.44.0",
     "electron": "^30.0.0",
     "electron-builder": "^24.13.0",
