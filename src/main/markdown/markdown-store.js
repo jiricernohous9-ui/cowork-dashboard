@@ -219,6 +219,30 @@ export class MarkdownStore extends EventEmitter {
     }
   }
 
+  /**
+   * Returns all Note objects from files where frontmatter.type === 'note'.
+   * Sorted newest-first by `created`.
+   */
+  getAllNotes() {
+    const notes = [];
+    for (const [, parsed] of this._files.entries()) {
+      if (parsed.frontmatter.type !== 'note') continue;
+      const fm = parsed.frontmatter;
+      notes.push({
+        id:      fm.id      ?? null,
+        title:   fm.title   ?? '',
+        area:    fm.area    ?? null,
+        tags:    fm.tags    ?? [],
+        created: fm.created ?? null,
+        updated: fm.updated ?? null,
+        body:    parsed.body ?? '',
+      });
+    }
+    return notes.sort((a, b) =>
+      String(b.created || '').localeCompare(String(a.created || ''))
+    );
+  }
+
   // ---------------------------------------------------------------------------
   // Mutation API
   // ---------------------------------------------------------------------------
@@ -394,6 +418,69 @@ export class MarkdownStore extends EventEmitter {
       const updated = writerRemoveTask(text, taskId);
       await this._writeFile(filePath, updated);
     });
+  }
+
+  /**
+   * Create a new note file in <vault>/notes/<id>.md.
+   * @param {{ body?:string, area?:string|null, title?:string|null }} options
+   * @returns {Promise<{ id, title, area, tags, created, updated, body }>}
+   */
+  async createNote({ body = '', area = null, title = null } = {}) {
+    const id = `note-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const now = new Date().toISOString();
+    const effectiveTitle = title || (body.split('\n')[0].trim()) || '(bez názvu)';
+    const tags = this._extractNoteTags(body);
+    const meta = { id, area, title: effectiveTitle, tags, created: now, updated: now };
+    const filePath = this._noteFilePath(id);
+    const text = this._buildNoteFile(meta, body);
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    await this._writeFile(filePath, text);
+    return { ...meta, body };
+  }
+
+  /**
+   * Update a note's body and/or area.
+   * @param {string} id
+   * @param {{ body?:string, area?:string|null, title?:string|null }} changes
+   */
+  async updateNote(id, changes) {
+    const filePath = this._noteFilePath(id);
+    const existing = this._files.get(filePath);
+    if (!existing) return; // unknown note — no-op
+
+    return this._enqueueWrite(filePath, async () => {
+      const fm       = existing.frontmatter;
+      const nextBody  = changes.body  !== undefined ? changes.body  : (existing.body ?? '');
+      const nextArea  = changes.area  !== undefined ? changes.area  : (fm.area  ?? null);
+      const nextTitle = changes.title !== undefined ? changes.title
+        : (fm.title || (nextBody.split('\n')[0].trim()) || '(bez názvu)');
+      const meta = {
+        id,
+        area:    nextArea,
+        title:   nextTitle,
+        tags:    this._extractNoteTags(nextBody),
+        created: fm.created ?? new Date().toISOString(),
+        updated: new Date().toISOString(),
+      };
+      const text = this._buildNoteFile(meta, nextBody);
+      await this._writeFile(filePath, text);
+    });
+  }
+
+  /**
+   * Delete a note file permanently.
+   * @param {string} id
+   */
+  async removeNote(id) {
+    const filePath = this._noteFilePath(id);
+    this._files.delete(filePath);
+    this._removeFromIndex(filePath);
+    try {
+      await fs.unlink(filePath);
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+    this.emit('changed', filePath);
   }
 
   // ---------------------------------------------------------------------------
@@ -661,5 +748,39 @@ export class MarkdownStore extends EventEmitter {
   _singleLine(s) {
     if (s == null) return s;
     return String(s).replace(/[\r\n]/g, ' ').trim();
+  }
+
+  /** @private — extract #hashtags from note body */
+  _extractNoteTags(body) {
+    const matches = [...(body || '').matchAll(/#[\wčďéěíňóřšťúůýž]+/giu)];
+    return [...new Set(matches.map(m => m[0]))];
+  }
+
+  /** @private — serialise note metadata + body into a file string */
+  _buildNoteFile(meta, body) {
+    const lines = [
+      '---',
+      'type: note',
+      `id: ${meta.id}`,
+      `area: ${meta.area ?? null}`,
+      `title: ${JSON.stringify(meta.title || '')}`,
+    ];
+    const tags = meta.tags ?? [];
+    if (tags.length) {
+      lines.push('tags:');
+      for (const t of tags) lines.push(`  - ${JSON.stringify(t)}`);
+    } else {
+      lines.push('tags: []');
+    }
+    lines.push(`created: ${meta.created}`);
+    lines.push(`updated: ${meta.updated}`);
+    lines.push('---');
+    lines.push('');
+    return lines.join('\n') + '\n' + (body ?? '');
+  }
+
+  /** @private — absolute path to a note file */
+  _noteFilePath(id) {
+    return path.join(this._vaultDir, 'notes', `${id}.md`);
   }
 }
