@@ -16,7 +16,14 @@ function urgencyBadgeClass(days) {
 }
 
 function urgentItems() {
-  const { reminders, deadliny, todayIso } = state;
+  const { todayIso } = state;
+  if (state.storeEnabled) {
+    return state.storeTasks
+      .filter(t => t.deadline && t.status !== 'done' && daysUntil(t.deadline, todayIso) <= 1)
+      .map(t => ({ title: t.title, date: t.deadline, days: daysUntil(t.deadline, todayIso) }))
+      .sort((a, b) => a.days - b.days);
+  }
+  const { reminders, deadliny } = state;
   const u = [];
   for (const r of reminders) {
     if (!r.deadline || r.status === 'done') continue;
@@ -32,7 +39,21 @@ function urgentItems() {
 }
 
 function top3() {
-  const { reminders, todayIso } = state;
+  const { todayIso } = state;
+  if (state.storeEnabled) {
+    const tasks = state.storeTasks;
+    const doing   = tasks.filter(t => t.status === 'doing');
+    const todayDue = tasks.filter(t => t.status === 'todo' && t.deadline === todayIso);
+    const result = [...doing, ...todayDue].slice(0, 3);
+    if (result.length < 3) {
+      const more = tasks
+        .filter(t => t.status === 'todo' && t.deadline && daysUntil(t.deadline, todayIso) >= 0 && !result.includes(t))
+        .sort((a, b) => a.deadline.localeCompare(b.deadline));
+      result.push(...more.slice(0, 3 - result.length));
+    }
+    return result;
+  }
+  const { reminders } = state;
   const doing = reminders.filter(r => r.status === 'doing');
   const todayTodo = reminders.filter(r => r.status === 'todo' && r.deadline === todayIso);
   const result = [...doing, ...todayTodo].slice(0, 3);
@@ -46,6 +67,13 @@ function top3() {
 }
 
 function areaSummary(area) {
+  if (state.storeEnabled) {
+    const tasks = state.storeTasks.filter(t => t.area === area.key);
+    return {
+      remCount: tasks.filter(t => t.status !== 'done').length,
+      ddlCount: tasks.filter(t => t.deadline !== null).length,
+    };
+  }
   const { reminders, deadliny } = state;
   return {
     remCount: reminders.filter(r => r.area === area.key && r.status !== 'done').length,
@@ -149,7 +177,9 @@ export async function renderDashboard(root) {
   const doingCard = document.createElement('div');
   doingCard.className = 'card';
   doingCard.style.cssText = 'padding:0;overflow:hidden';
-  const doing = state.reminders.filter(r => r.status === 'doing');
+  const doing = state.storeEnabled
+    ? state.storeTasks.filter(t => t.status === 'doing')
+    : state.reminders.filter(r => r.status === 'doing');
   if (doing.length === 0) {
     doingCard.innerHTML = '<div class="empty" style="padding:16px;font-size:13px">Nic v doing</div>';
   } else {
@@ -176,15 +206,19 @@ export async function renderDashboard(root) {
   calSection.appendChild(calCard);
   right.appendChild(calSection);
 
-  // Quick capture handler — saves as a note
+  // Quick capture handler — routes to store when storeEnabled, otherwise saves as a note
   const quick = root.querySelector('#d-quick');
   quick.addEventListener('keydown', async (e) => {
     if (e.key === 'Enter' && quick.value.trim()) {
       try {
-        await window.api.notes.add({ body: quick.value.trim() });
+        if (state.storeEnabled && window.api.store) {
+          await window.api.store.createTask({ title: quick.value.trim(), type: 'reminder' });
+        } else {
+          await window.api.notes.add({ body: quick.value.trim() });
+        }
         quick.value = '';
         await refreshAll();
-        toast('Poznámka uložena');
+        toast('Uloženo');
         renderDashboard(root);
       } catch (err) { toast('Chyba: ' + err.message); }
     }
