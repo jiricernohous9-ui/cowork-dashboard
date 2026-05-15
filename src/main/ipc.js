@@ -67,20 +67,20 @@ export function registerIpc({ reminders, deadliny, notes, config, store, calenda
   });
   ipcMain.handle('calendar:createEvent', async (_e, calId, data) => {
     const id = await calendar.createEvent(calId, data);
-    calendarSync.pollNow();   // fire-and-forget re-poll
+    calendarSync.pollNow().catch(err => console.error('[CalendarSync] re-poll failed:', err.message));   // fire-and-forget re-poll
     return id;
   });
   ipcMain.handle('calendar:updateEvent', async (_e, calId, evId, patch) => {
     await calendar.updateEvent(calId, evId, patch);
-    calendarSync.pollNow();
+    calendarSync.pollNow().catch(err => console.error('[CalendarSync] re-poll failed:', err.message));
   });
   ipcMain.handle('calendar:deleteEvent', async (_e, calId, evId) => {
     await calendar.deleteEvent(calId, evId);
-    calendarSync.pollNow();
+    calendarSync.pollNow().catch(err => console.error('[CalendarSync] re-poll failed:', err.message));
   });
   ipcMain.handle('calendar:moveEvent', async (_e, calId, evId, start, end, allDay) => {
     await calendar.moveEvent(calId, evId, start, end, allDay);
-    calendarSync.pollNow();
+    calendarSync.pollNow().catch(err => console.error('[CalendarSync] re-poll failed:', err.message));
   });
   ipcMain.handle('calendar:saveVisibility', async (_e, visibleIds) => {
     const cfg = await config.load();

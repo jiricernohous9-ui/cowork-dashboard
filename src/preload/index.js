@@ -2,6 +2,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 
+const calendarChangedListeners = new Map();
+
 contextBridge.exposeInMainWorld('api', {
   reminders: {
     list:   ()         => invoke('reminders:list'),
@@ -70,6 +72,16 @@ contextBridge.exposeInMainWorld('api', {
   },
   onStoreChanged:  (callback) => ipcRenderer.on('store:changed', callback),
   offStoreChanged: (callback) => ipcRenderer.removeListener('store:changed', callback),
-  onCalendarChanged:  (cb) => ipcRenderer.on('calendar:changed', (_e, data) => cb(data)),
-  offCalendarChanged: (cb) => ipcRenderer.removeListener('calendar:changed', cb),
+  onCalendarChanged:  (cb) => {
+    const wrapper = (_e, data) => cb(data);
+    calendarChangedListeners.set(cb, wrapper);
+    ipcRenderer.on('calendar:changed', wrapper);
+  },
+  offCalendarChanged: (cb) => {
+    const wrapper = calendarChangedListeners.get(cb);
+    if (wrapper) {
+      ipcRenderer.removeListener('calendar:changed', wrapper);
+      calendarChangedListeners.delete(cb);
+    }
+  },
 });
