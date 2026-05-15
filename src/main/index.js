@@ -1,5 +1,6 @@
 import { app, BrowserWindow, ipcMain } from 'electron';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { resolveDataDir, resolveArchiveDir, resolveDnesPath } from './paths.js';
 import { Storage } from './services/storage.js';
@@ -9,6 +10,7 @@ import { Deadliny } from './services/deadliny.js';
 import { Notes } from './services/notes.js';
 import { migrate } from './services/migration.js';
 import { registerIpc } from './ipc.js';
+import { MarkdownStore } from './markdown/markdown-store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,7 +41,19 @@ async function bootstrap() {
   const deadliny = new Deadliny(storage);
   const notes = new Notes(storage, cfg);
 
-  registerIpc({ reminders, deadliny, notes, config });
+  const vaultDir = cfg.vaultPath ?? path.join(os.homedir(), 'Cowork OS');
+  const store = new MarkdownStore(vaultDir, {
+    sqliteDbPath: path.join(vaultDir, '.cowork-os', 'index.sqlite'),
+  });
+  await store.load();
+
+  // Forward external vault changes to renderer
+  store.on('changed', () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win) win.webContents.send('store:changed');
+  });
+
+  registerIpc({ reminders, deadliny, notes, config, store });
   return { migrationResult };
 }
 

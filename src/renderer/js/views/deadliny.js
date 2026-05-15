@@ -290,8 +290,28 @@ let root_ref = null;
 
 export async function renderDeadliny(root) {
   root_ref = root;
-  const { deadliny, config, todayIso } = state;
+  const { deadliny, storeTasks, config, todayIso } = state;
   const areas = config.areas;
+
+  // Prefer store-backed deadlines (tasks with a deadline field) when available.
+  // Fall back to JSON deadlines if the store has no tasks yet.
+  // Note: store tasks use `deadline` (date string); JSON deadlines use `date`.
+  // We normalise store tasks to the shape expected by the existing render helpers.
+  const storeDeadlines = (storeTasks && storeTasks.length > 0)
+    ? storeTasks
+        .filter(t => t.deadline)
+        .map(t => ({
+          ...t,
+          // JSON deadlines use `date`; store tasks use `deadline` — expose both
+          date: t.deadline,
+          priority: t.priority || 'normal',
+          notes: t.notes || '',
+          gcalEventId: t.gcalEventId || null,
+        }))
+    : null;
+
+  // Effective deadline source: prefer store tasks, fall back to JSON deadlines
+  const effectiveDeadliny = storeDeadlines ?? deadliny;
 
   // Persist sort preference
   let sortMode = localStorage.getItem('deadliny-sort') || 'date';
@@ -365,7 +385,7 @@ export async function renderDeadliny(root) {
     const container = root.querySelector('#d-groups');
 
     if (sortMode === 'date') {
-      const groups = groupByDate(deadliny, todayIso);
+      const groups = groupByDate(effectiveDeadliny, todayIso);
       const groupOrder = ['overdue', 'today', 'thisWeek', 'thisMonth', 'later', 'noDate'];
       for (const key of groupOrder) {
         const items = groups[key];
@@ -391,7 +411,7 @@ export async function renderDeadliny(root) {
         container.appendChild(section);
       }
     } else {
-      const groups = groupByPriority(deadliny, todayIso);
+      const groups = groupByPriority(effectiveDeadliny, todayIso);
       for (const [key, label] of Object.entries(PRIORITY_GROUP_LABELS)) {
         const items = groups[key];
         if (!items.length) continue;
@@ -409,7 +429,7 @@ export async function renderDeadliny(root) {
       }
     }
 
-    if (!deadliny.length && !gcalEvents.length) {
+    if (!effectiveDeadliny.length && !gcalEvents.length) {
       container.innerHTML = '<div class="empty">Žádné deadliny. Klikni na "+ Přidat".</div>';
     }
 

@@ -94,13 +94,16 @@ function openReminderModal(reminder, areas) {
 }
 
 export function renderReminders(root) {
-  const { reminders, config, todayIso, filters } = state;
+  const { reminders, storeTasks, config, todayIso, filters } = state;
   const areas = config.areas;
   const thresholds = config.urgencyThresholds;
 
+  // Prefer store tasks (markdown-backed) when available; fall back to JSON reminders
+  const taskSource = (storeTasks && storeTasks.length > 0) ? storeTasks : reminders;
+
   const filtered = filters.area === 'all'
-    ? reminders
-    : reminders.filter(r => r.area === filters.area);
+    ? taskSource
+    : taskSource.filter(r => r.area === filters.area);
 
   root.innerHTML = `
     <div class="kanban">
@@ -192,13 +195,16 @@ export function renderReminders(root) {
         // SortableJS's 150ms animation is still running, causing cards to snap back.
         // SortableJS already moved the card visually; just persist + update counts.
         try {
-          await window.api.reminders.update(id, { status: newStatus });
+          // Use store.updateTask when available (markdown-backed), else fall back to JSON API
+          if (window.api.store) {
+            await window.api.store.updateTask(id, { status: newStatus });
+          } else {
+            await window.api.reminders.update(id, { status: newStatus });
+          }
           await refreshAll();
           // Update column count badges in-place (no full re-render needed)
           for (const col of root.querySelectorAll('.kanban__col')) {
-            const st = col.dataset.status;
-            let count = col.querySelectorAll('.reminder-card').length;
-            col.querySelector('[data-count]').textContent = count;
+            col.querySelector('[data-count]').textContent = col.querySelectorAll('.reminder-card').length;
           }
         } catch (err) {
           alert('Chyba: ' + err.message);
@@ -214,7 +220,9 @@ export function renderReminders(root) {
     cardEl.addEventListener('click', async (e) => {
       if (e.target.closest('.sortable-dragging')) return;
       const id = cardEl.dataset.id;
-      const r = state.reminders.find(x => x.id === id);
+      // Look up from store tasks first, then fall back to JSON reminders
+      const taskSource = (state.storeTasks && state.storeTasks.length > 0) ? state.storeTasks : state.reminders;
+      const r = taskSource.find(x => x.id === id);
       if (!r) return;
       await openReminderModal(r, areas);
       await refreshAll();

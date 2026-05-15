@@ -39,4 +39,17 @@ contextBridge.exposeInMainWorld('api', {
   system: {
     firstRun: () => invoke('system:firstRun'),
   },
+  store: {
+    getAllTasks:     ()                           => invoke('store:getAllTasks'),
+    getDeadlines:   ()                           => invoke('store:getDeadlines'),
+    getTasksByArea: (area)                       => invoke('store:getTasksByArea', area),
+    updateTask:     (id, changes)                => invoke('store:updateTask', id, changes),
+    addTask:        (filePath, section, line)    => invoke('store:addTask', filePath, section, line),
+    removeTask:     (id)                         => invoke('store:removeTask', id),
+    searchTasks:    (query)                      => invoke('store:searchTasks', query),
+    getDailyNote:   (date)                       => invoke('store:getDailyNote', date),
+    getProjectNote: (area)                       => invoke('store:getProjectNote', area),
+  },
+  onStoreChanged:  (callback) => ipcRenderer.on('store:changed', callback),
+  offStoreChanged: (callback) => ipcRenderer.removeListener('store:changed', callback),
 });

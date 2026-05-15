@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron';
 import * as calendar from './services/calendar.js';
 
-export function registerIpc({ reminders, deadliny, notes, config }) {
+export function registerIpc({ reminders, deadliny, notes, config, store }) {
   ipcMain.handle('reminders:list',   () => reminders.list());
   ipcMain.handle('reminders:add',    (_e, data) => reminders.add(data));
   ipcMain.handle('reminders:update', (_e, id, patch) => reminders.update(id, patch));
@@ -29,4 +29,17 @@ export function registerIpc({ reminders, deadliny, notes, config }) {
   ipcMain.handle('calendar:upcomingEvents',       (_e, days) => calendar.upcomingEvents(days));
   ipcMain.handle('calendar:createDeadlineEvent',  (_e, data) => calendar.createDeadlineEvent(data));
   ipcMain.handle('calendar:deleteDeadlineEvent',  (_e, id)   => calendar.deleteDeadlineEvent(id));
+
+  // Store-backed handlers (markdown-based API)
+  if (store) {
+    ipcMain.handle('store:getAllTasks',     ()                       => store.getAllTasks());
+    ipcMain.handle('store:getDeadlines',   ()                       => store.getDeadlines());
+    ipcMain.handle('store:getTasksByArea', (_e, area)               => store.getTasksByArea(area));
+    ipcMain.handle('store:updateTask',     (_e, id, changes)        => store.updateTask(id, changes));
+    ipcMain.handle('store:addTask',        (_e, filePath, section, taskLine) => store.addTask(filePath, section, taskLine));
+    ipcMain.handle('store:removeTask',     (_e, id)                 => store.removeTask(id));
+    ipcMain.handle('store:searchTasks',    (_e, query)              => store.searchTasks(query));
+    ipcMain.handle('store:getDailyNote',   (_e, date)               => store.getDailyNote(date));
+    ipcMain.handle('store:getProjectNote', (_e, area)               => store.getProjectNote(area));
+  }
 }

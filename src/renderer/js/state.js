@@ -4,6 +4,7 @@ export const state = {
   deadliny: [],
   notes: [],
   notesGrouped: { _none: [] },
+  storeTasks: [],
   currentView: 'dashboard',
   filters: { area: 'all' },
   todayIso: new Date().toISOString().slice(0, 10),
@@ -26,5 +27,16 @@ export async function refreshAll() {
   state.deadliny = await window.api.deadliny.list();
   state.notes = await window.api.notes.list();
   state.notesGrouped = await window.api.notes.groupByArea();
+  if (window.api.store) {
+    state.storeTasks = await window.api.store.getAllTasks().catch(() => []);
+  }
   notify();
+}
+
+// Listen for external vault changes and auto-refresh
+if (window.api.onStoreChanged) {
+  window.api.onStoreChanged(async () => {
+    await refreshAll();
+    notify();
+  });
 }
