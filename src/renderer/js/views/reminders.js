@@ -2,6 +2,8 @@ import { state, refreshAll, subscribe } from '../state.js';
 import { openModal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 
+const selectedIds = new Set();
+
 function calcUrgency(deadline, today, thresholds) {
   if (!deadline) return 'none';
   const days = Math.round((new Date(deadline + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86_400_000);
@@ -14,15 +16,19 @@ function calcUrgency(deadline, today, thresholds) {
 
 function findArea(key, areas) { return areas.find(a => a.key === key); }
 
-function renderCard(r, areas, thresholds, today) {
+function renderCard(r, areas, thresholds, today, selectedIds) {
   const urgency = calcUrgency(r.deadline, today, thresholds);
   const area = findArea(r.area, areas);
+  const isDone = r.status === 'done';
   const card = document.createElement('div');
-  card.className = 'reminder-card' + (r.status === 'done' ? ' done' : '');
+  card.className = 'reminder-card' + (isDone ? ' done' : '');
   card.dataset.id = r.id;
   card.dataset.urgency = urgency;
+  card.style.position = 'relative';
   card.innerHTML = `
-    <div class="reminder-card__title">${escapeHtml(r.title)}</div>
+    ${isDone ? '' : `<input type="checkbox" class="reminder-card__check" data-check-id="${r.id}" ${selectedIds.has(r.id) ? 'checked' : ''}
+      style="position:absolute;top:10px;right:10px;width:15px;height:15px;cursor:pointer;accent-color:var(--accent)">`}
+    <div class="reminder-card__title" style="padding-right:${isDone ? '0' : '24px'}">${escapeHtml(r.title)}</div>
     <div class="reminder-card__meta">
       <span>${area ? area.label : ''}</span>
       <span>${r.deadline ? formatDeadline(r.deadline, today) : ''}</span>
@@ -144,8 +150,25 @@ export function renderReminders(root) {
         <div class="kanban__col" data-status="doing"><div class="kanban__col-header"><span>🔄 Doing</span><span class="kanban__col-count" data-count></span></div><div data-list></div></div>
         <div class="kanban__col" data-status="done"><div class="kanban__col-header"><span>✅ Done</span><span class="kanban__col-count" data-count></span></div><div data-list></div></div>
       </div>
+      <div id="rem-bulk-bar" style="display:none;position:sticky;bottom:0;background:var(--bg-elevated);border-top:1px solid var(--border);padding:12px 16px;align-items:center;gap:12px">
+        <span id="rem-bulk-count" style="color:var(--text-secondary);font-size:13px"></span>
+        <button class="btn btn--sm" id="rem-bulk-done">✅ Označit jako hotové</button>
+        <button class="btn btn--ghost btn--sm" id="rem-bulk-clear">Zrušit výběr</button>
+      </div>
     </div>
   `;
+
+  function updateBulkBar() {
+    const bar = root.querySelector('#rem-bulk-bar');
+    const countEl = root.querySelector('#rem-bulk-count');
+    if (!bar) return;
+    if (selectedIds.size > 0) {
+      bar.style.display = 'flex';
+      countEl.textContent = `${selectedIds.size} vybraných`;
+    } else {
+      bar.style.display = 'none';
+    }
+  }
 
   const filtersEl = root.querySelector('#rem-filters');
   const allChip = document.createElement('span');
@@ -171,8 +194,45 @@ export function renderReminders(root) {
     items.sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
     colEl.querySelector('[data-count]').textContent = items.length;
     const list = colEl.querySelector('[data-list]');
-    for (const r of items) list.appendChild(renderCard(r, areas, thresholds, todayIso));
+    for (const r of items) list.appendChild(renderCard(r, areas, thresholds, todayIso, selectedIds));
   }
+
+  for (const checkbox of root.querySelectorAll('[data-check-id]')) {
+    checkbox.addEventListener('click', (e) => {
+      e.stopPropagation(); // don't open modal
+      const id = checkbox.dataset.checkId;
+      if (checkbox.checked) {
+        selectedIds.add(id);
+      } else {
+        selectedIds.delete(id);
+      }
+      updateBulkBar();
+    });
+  }
+
+  root.querySelector('#rem-bulk-done')?.addEventListener('click', async () => {
+    if (selectedIds.size === 0) return;
+    const ids = [...selectedIds];
+    try {
+      const usingStore = state.storeEnabled;
+      await Promise.all(ids.map(id =>
+        usingStore
+          ? window.api.store.updateTask(id, { status: 'done' })
+          : window.api.reminders.update(id, { status: 'done' })
+      ));
+      selectedIds.clear();
+      await refreshAll();
+      renderReminders(root);
+      toast(`${ids.length} úkolů označeno jako hotové`);
+    } catch (err) {
+      toast('Chyba: ' + err.message);
+    }
+  });
+
+  root.querySelector('#rem-bulk-clear')?.addEventListener('click', () => {
+    selectedIds.clear();
+    renderReminders(root);
+  });
 
   async function addFromForm() {
     const titleEl = root.querySelector('#rem-title');
@@ -255,6 +315,7 @@ export function renderReminders(root) {
   for (const cardEl of root.querySelectorAll('.reminder-card')) {
     cardEl.addEventListener('click', async (e) => {
       if (e.target.closest('.sortable-dragging')) return;
+      if (e.target.matches('[data-check-id]')) return; // checkbox handled separately
       const id = cardEl.dataset.id;
       // Prefer store tasks (markdown-backed); fall back to JSON reminders
       const usingStore = state.storeEnabled;
@@ -266,4 +327,6 @@ export function renderReminders(root) {
       renderReminders(root);
     });
   }
+
+  updateBulkBar();
 }
