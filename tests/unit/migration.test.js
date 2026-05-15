@@ -230,6 +230,45 @@ describe('formatCzechDate', () => {
 });
 
 // ---------------------------------------------------------------------------
+// formatCzechDate – edge cases
+// ---------------------------------------------------------------------------
+describe('formatCzechDate - edge cases', () => {
+  it('throws on null', () => { expect(() => formatCzechDate(null)).toThrow(); });
+  it('throws on empty string', () => { expect(() => formatCzechDate('')).toThrow(); });
+  it('throws on invalid date string', () => { expect(() => formatCzechDate('not-a-date')).toThrow(); });
+});
+
+// ---------------------------------------------------------------------------
+// buildFileMap – edge cases
+// ---------------------------------------------------------------------------
+describe('buildFileMap - edge cases', () => {
+  it('handles empty arrays without crashing', () => {
+    const map = buildFileMap([], [], []);
+    // Only the .cowork-os/.keep marker file is created when all inputs are empty
+    expect(map.size).toBe(1);
+    expect(map.has('.cowork-os/.keep')).toBe(true);
+  });
+
+  it('reminder with null area produces no #tag', () => {
+    const r = { id: 'rem-1', title: 'Test', status: 'todo', area: null, deadline: null, notes: '' };
+    const map = buildFileMap([r], [], []);
+    const content = map.get('inbox.md');
+    expect(content).not.toContain('#null');
+    expect(content).toContain('<!-- id:rem-1 -->');
+  });
+
+  it('cross-collection ID collision: deadline with same id as reminder both appear', () => {
+    const r = { id: 'same-id', title: 'Reminder', status: 'todo', area: null, deadline: null, notes: '' };
+    const d = { id: 'same-id', title: 'Deadline', date: '2026-06-01', area: null, priority: 'normal', gcalEventId: null };
+    const map = buildFileMap([r], [d], []);
+    const inbox = map.get('inbox.md') || '';
+    // Both should appear (different items despite same id)
+    expect(inbox).toContain('Reminder');
+    expect(inbox).toContain('Deadline');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // buildFileMap – idempotence
 // ---------------------------------------------------------------------------
 describe('buildFileMap - idempotence', () => {

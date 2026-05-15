@@ -38,9 +38,15 @@ const CZECH_WEEKDAYS = [
  * @returns {string}
  */
 export function formatCzechDate(isoDate) {
+  if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) {
+    throw new Error(`Invalid ISO date: ${isoDate}`);
+  }
   const [year, month, day] = isoDate.split('-').map(Number);
   // Month is 1-based in the split; Date month is 0-based.
   const d = new Date(year, month - 1, day);
+  if (d.getMonth() !== month - 1) {
+    throw new Error(`Date rollover detected for: ${isoDate}`);
+  }
   const weekday = CZECH_WEEKDAYS[d.getDay()];
   const monthName = CZECH_MONTHS[month - 1];
   return `${weekday} ${day}. ${monthName} ${year}`;
@@ -208,12 +214,17 @@ area: ${area}
  * Check whether a given file content string already contains a specific id
  * marker (idempotence guard).
  *
+ * Uses a word-boundary-aware check: the id must be followed by a space or
+ * end-of-comment marker (`-->`), so that a reminder id "abc" does not
+ * accidentally match a deadline id "abc-extra" or vice versa.
+ *
  * @param {string} content
  * @param {string} id
  * @returns {boolean}
  */
 function contentContainsId(content, id) {
-  return content.includes(`<!-- id:${id}`);
+  // id is followed by a space (e.g. "<!-- id:x gcal:..." or "<!-- id:x -->")
+  return content.includes(`<!-- id:${id} `) || content.includes(`<!-- id:${id}-->`);
 }
 
 /**
@@ -268,7 +279,9 @@ export function buildFileMap(reminders, deadlines, notes) {
   }
 
   // ---- Reminders ----
-  // De-duplicate by id before processing
+  // De-duplicate by id before processing; seenReminderIds guards within-collection duplicates.
+  // We do NOT use contentContainsId here because the in-memory map starts from templates,
+  // and cross-collection items with the same id string must both appear.
   const seenReminderIds = new Set();
   for (const reminder of reminders) {
     if (seenReminderIds.has(reminder.id)) continue;
@@ -278,11 +291,9 @@ export function buildFileMap(reminders, deadlines, notes) {
 
     const templateFn = file === 'inbox.md'
       ? inboxTemplate
-      : () => dailyTemplate(file.replace('daily/', '').replace('.md', ''));
+      : () => dailyTemplate(path.basename(file, '.md'));
 
     let content = getOrCreate(file, templateFn);
-
-    if (contentContainsId(content, reminder.id)) continue;
 
     const taskLine = buildTaskLine(reminder, 'reminder');
     content = insertUnderSection(content, section, taskLine);
@@ -290,6 +301,7 @@ export function buildFileMap(reminders, deadlines, notes) {
   }
 
   // ---- Deadlines ----
+  // seenDeadlineIds guards within-collection duplicates only.
   const seenDeadlineIds = new Set();
   for (const deadline of deadlines) {
     if (seenDeadlineIds.has(deadline.id)) continue;
@@ -302,8 +314,6 @@ export function buildFileMap(reminders, deadlines, notes) {
       : () => projectTemplate(deadline.area);
 
     let content = getOrCreate(file, templateFn);
-
-    if (contentContainsId(content, deadline.id)) continue;
 
     const taskLine = buildTaskLine(deadline, 'deadline');
     content = insertUnderSection(content, section, taskLine);
@@ -364,8 +374,9 @@ async function loadConfig() {
   try {
     const raw = await fs.readFile(configPath, 'utf8');
     return { path: configPath, data: JSON.parse(raw) };
-  } catch {
-    return { path: configPath, data: {} };
+  } catch (err) {
+    if (err.code === 'ENOENT') return { path: configPath, data: {} };
+    throw new Error(`Failed to load config ${configPath}: ${err.message}`);
   }
 }
 
@@ -381,9 +392,14 @@ async function saveConfig(configPath, data) {
 async function loadJsonArray(filePath) {
   try {
     const raw = await fs.readFile(filePath, 'utf8');
-    return JSON.parse(raw);
-  } catch {
-    return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      throw new Error(`Expected array in ${filePath}, got ${typeof parsed}`);
+    }
+    return parsed;
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw new Error(`Failed to load ${filePath}: ${err.message}`);
   }
 }
 
@@ -407,13 +423,68 @@ async function loadNotes(notesDir) {
 // Write phase
 // ---------------------------------------------------------------------------
 
+/**
+ * Given a file's content and a task line within it, find the ## section heading
+ * that immediately precedes the task line.
+ *
+ * @param {string} fileContent
+ * @param {string} taskLine
+ * @returns {string|null}  Section title (e.g. "Tasks"), or null if not found
+ */
+function getSectionForLine(fileContent, taskLine) {
+  const lines = fileContent.split('\n');
+  const taskIdx = lines.indexOf(taskLine);
+  if (taskIdx === -1) return null;
+  for (let i = taskIdx - 1; i >= 0; i--) {
+    const match = lines[i].match(/^##\s+(.+)$/);
+    if (match) return match[1].trim();
+  }
+  return null;
+}
+
+/**
+ * Write files from fileMap to basePath, merging new items into existing files
+ * instead of overwriting them.
+ *
+ * @param {string} basePath   Absolute path to vault directory
+ * @param {Map<string,string>} fileMap  Relative path → content (built from templates)
+ * @returns {Promise<number>}  Number of files written/updated
+ */
 async function writeFiles(basePath, fileMap) {
   let count = 0;
-  for (const [relPath, content] of fileMap) {
+  for (const [relPath, newContent] of fileMap) {
     const absPath = path.join(basePath, relPath);
     await fs.mkdir(path.dirname(absPath), { recursive: true });
-    await fs.writeFile(absPath, content, 'utf8');
-    count++;
+
+    let diskContent;
+    try { diskContent = await fs.readFile(absPath, 'utf8'); } catch { diskContent = null; }
+
+    if (!diskContent) {
+      // New file — write template + all items as-is
+      await fs.writeFile(absPath, newContent, 'utf8');
+      count++;
+    } else {
+      // Existing file — find task lines in newContent not yet in disk file
+      // and insert them under the correct section
+      const newLines = newContent.split('\n').filter((l) => /<!-- id:/.test(l));
+      let merged = diskContent;
+      for (const line of newLines) {
+        const idMatch = line.match(/<!-- id:([^\s>]+)/);
+        if (idMatch && !merged.includes(`<!-- id:${idMatch[1]}`)) {
+          const section = getSectionForLine(newContent, line);
+          if (section) {
+            merged = insertUnderSection(merged, section, line);
+          } else {
+            // Fallback: append at end
+            merged = `${merged.trimEnd()}\n\n${line}\n`;
+          }
+        }
+      }
+      if (merged !== diskContent) {
+        await fs.writeFile(absPath, merged, 'utf8');
+        count++;
+      }
+    }
   }
   return count;
 }
