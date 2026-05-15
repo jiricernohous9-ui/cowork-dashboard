@@ -9,6 +9,7 @@ import { renderDaily } from './views/daily.js';
 import { toast } from './components/toast.js';
 import { renderSettings } from './views/settings.js';
 import { renderSearch } from './views/search.js';
+import { renderArchive } from './views/archive.js';
 import { registerShortcuts } from './shortcuts.js';
 
 registerRoute('dashboard', renderDashboard);
@@ -18,6 +19,7 @@ registerRoute('deadliny',  renderDeadliny);
 registerRoute('notes',     renderNotes);
 registerRoute('settings',  renderSettings);
 registerRoute('search',    renderSearch);
+registerRoute('archive',   renderArchive);
 
 (async () => {
   await refreshAll();

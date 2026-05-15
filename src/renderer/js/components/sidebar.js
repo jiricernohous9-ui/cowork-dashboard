@@ -7,7 +7,6 @@ const TABS = [
   { key: 'reminders', label: 'Reminders', icon: '📋' },
   { key: 'deadliny',  label: 'Deadliny',  icon: '📅' },
   { key: 'notes',     label: 'Poznámky',  icon: '📝' },
-  { key: 'settings',  label: 'Nastavení', icon: '⚙' },
 ];
 
 function formatDateCs(iso) {
@@ -64,6 +63,25 @@ export function renderSidebar() {
         sidebar.appendChild(item);
       }
     }
+
+    const bottomLabel = document.createElement('div');
+    bottomLabel.className = 'sidebar__section-label';
+    bottomLabel.textContent = 'OSTATNÍ';
+    sidebar.appendChild(bottomLabel);
+
+    const archiveBtn = document.createElement('button');
+    archiveBtn.className = 'sidebar__item' + (state.currentView === 'archive' ? ' is-active' : '');
+    archiveBtn.style.cssText = 'font-size:13px;color:var(--text-dimmed)';
+    archiveBtn.innerHTML = '<span>🗂</span><span>Archiv</span>';
+    archiveBtn.addEventListener('click', () => navigate('archive'));
+    sidebar.appendChild(archiveBtn);
+
+    const settingsBtn = document.createElement('button');
+    settingsBtn.className = 'sidebar__item' + (state.currentView === 'settings' ? ' is-active' : '');
+    settingsBtn.style.cssText = 'margin-top:8px;font-size:13px;color:var(--text-dimmed)';
+    settingsBtn.innerHTML = '<span>⚙</span><span>Nastavení</span>';
+    settingsBtn.addEventListener('click', () => navigate('settings'));
+    sidebar.appendChild(settingsBtn);
 
     if (state.calendarConnected !== null) {
       const calEl = document.createElement('div');

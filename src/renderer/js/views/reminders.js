@@ -188,7 +188,7 @@ export function renderReminders(root) {
     const status = colEl.dataset.status;
     let items = filtered.filter(r => r.status === status);
     if (status === 'done') {
-      const cutoff = Date.now() - 30 * 86_400_000;
+      const cutoff = Date.now() - 7 * 86_400_000;
       items = items.filter(r => !r.completedAt || new Date(r.completedAt).getTime() > cutoff);
     }
     items.sort((a, b) => (a.deadline || '9999').localeCompare(b.deadline || '9999'));
