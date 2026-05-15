@@ -374,16 +374,14 @@ export async function renderDeadliny(root) {
     for (const d of effectiveDeadliny) counts[d.priority || 'normal']++;
 
     root.innerHTML = `
-      <div style="display:flex;gap:10px;align-items:center;margin-bottom:16px">
-        <input class="input" id="d-title-input" placeholder="+ nový deadline…" style="flex:1">
-        <button class="btn btn--sm" id="d-add">Přidat</button>
-      </div>
-
-      <div class="kanban__filters" id="d-prio-filters">
-        <span class="chip ${prioFilter === 'all' ? 'is-active' : ''}" data-prio-filter="all">Vše</span>
-        <span class="chip ${prioFilter === 'urgent' ? 'is-active' : ''}" data-prio-filter="urgent">🔴 Urgent${counts.urgent ? ` <b>${counts.urgent}</b>` : ''}</span>
-        <span class="chip ${prioFilter === 'high' ? 'is-active' : ''}" data-prio-filter="high">🟡 Důl.${counts.high ? ` <b>${counts.high}</b>` : ''}</span>
-        <span class="chip ${prioFilter === 'normal' ? 'is-active' : ''}" data-prio-filter="normal">⚪ Norm.${counts.normal ? ` <b>${counts.normal}</b>` : ''}</span>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
+        <div class="kanban__filters" id="d-prio-filters" style="margin-bottom:0">
+          <span class="chip ${prioFilter === 'all' ? 'is-active' : ''}" data-prio-filter="all">Vše</span>
+          <span class="chip ${prioFilter === 'urgent' ? 'is-active' : ''}" data-prio-filter="urgent">🔴 Urgent${counts.urgent ? ` <b>${counts.urgent}</b>` : ''}</span>
+          <span class="chip ${prioFilter === 'high' ? 'is-active' : ''}" data-prio-filter="high">🟡 Důl.${counts.high ? ` <b>${counts.high}</b>` : ''}</span>
+          <span class="chip ${prioFilter === 'normal' ? 'is-active' : ''}" data-prio-filter="normal">⚪ Norm.${counts.normal ? ` <b>${counts.normal}</b>` : ''}</span>
+        </div>
+        <button class="btn btn--sm" id="d-add">+ Nový deadline</button>
       </div>
 
       <div id="d-groups"></div>
@@ -399,19 +397,12 @@ export async function renderDeadliny(root) {
       });
     });
 
-    // ── Add deadline — opens modal directly for all details incl. priority ──
-    const titleInput = root.querySelector('#d-title-input');
-    const addDeadline = async () => {
-      const title = titleInput.value.trim();
-      if (!title) return;
-      const d = { title, date: '', area: null, notes: '', priority: 'normal' };
-      await openDeadlineModal(d, areas);
-      titleInput.value = '';
+    // ── Add deadline — button opens modal with all fields ──
+    root.querySelector('#d-add').addEventListener('click', async () => {
+      await openDeadlineModal(null, areas);
       await refreshAll();
       renderDeadliny(root);
-    };
-    root.querySelector('#d-add').addEventListener('click', addDeadline);
-    titleInput.addEventListener('keydown', e => { if (e.key === 'Enter') addDeadline(); });
+    });
 
     // ── Apply priority filter ──
     const filtered = prioFilter === 'all'
