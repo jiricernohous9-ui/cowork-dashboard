@@ -252,6 +252,23 @@ textarea.input { resize: vertical; }
 .task-row__title { font-size: 14px; flex: 1; }
 .task-row__title.is-done { color: var(--text-muted); text-decoration: line-through; }
 
+/* ── Responsive: narrow window (half-screen on 16" MBP ≈ 860px) ── */
+@media (max-width: 860px) {
+  .sidebar {
+    width: 160px;
+  }
+  .sidebar__title {
+    font-size: 14px;
+    padding-bottom: 14px;
+  }
+  .view {
+    padding: 18px 18px;
+  }
+  .topbar {
+    padding: 0 12px;
+  }
+}
+
 /* ── Daily view — Week grid ── */
 .week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
 .week-col { background: var(--bg-card); border-radius: 10px; padding: 10px; min-height: 120px; }

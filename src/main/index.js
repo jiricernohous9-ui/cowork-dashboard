@@ -65,7 +65,7 @@ async function bootstrap() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1200, height: 800, minWidth: 900, minHeight: 600,
+    width: 1200, height: 800, minWidth: 680, minHeight: 500,
     title: 'Cowork Dashboard',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
