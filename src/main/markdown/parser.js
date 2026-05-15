@@ -171,7 +171,7 @@ export function parseTasks(text) {
  * @returns {ParsedFile}
  */
 export function parseFile(text) {
-  const { frontmatter } = parseFrontmatter(text);
+  const { frontmatter, body } = parseFrontmatter(text);
   const tasks = parseTasks(text);
   const rawLines = text.split('\n');
 
@@ -184,6 +184,7 @@ export function parseFile(text) {
 
   return {
     frontmatter,
+    body,
     tasks,
     sections,
     rawLines,
