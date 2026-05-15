@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -64,8 +64,12 @@ async function bootstrap() {
 }
 
 function createWindow() {
+  const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
+  const winW = Math.floor(sw / 2);
+
   mainWindow = new BrowserWindow({
-    width: 1200, height: 800, minWidth: 680, minHeight: 500,
+    width: winW, height: sh, x: sw - winW, y: 0,
+    minWidth: 680, minHeight: 500,
     title: 'Cowork Dashboard',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
