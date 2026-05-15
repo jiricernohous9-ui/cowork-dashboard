@@ -221,3 +221,35 @@ textarea.input { resize: vertical; }
   color: var(--text-primary); padding: 11px 18px;
   border-radius: 10px; z-index: 100; font-size: 13px;
 }
+
+/* ── Daily view — Segmented control ── */
+.seg-ctrl { display: flex; background: var(--bg-card); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg-ctrl__btn { flex: 1; padding: 6px 12px; border: none; background: transparent; color: var(--text-secondary); font-size: 13px; font-family: inherit; border-radius: 8px; cursor: pointer; }
+.seg-ctrl__btn.is-active { background: var(--bg-elevated); color: var(--text-primary); font-weight: 600; }
+
+/* ── Daily view — Day/Week task rows ── */
+.task-row { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-radius: 8px; cursor: pointer; }
+.task-row:hover { background: var(--bg-item); }
+.task-row__check { width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--text-dimmed); flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+.task-row__check.is-done { background: var(--urgency-green); border-color: var(--urgency-green); }
+.task-row__title { font-size: 14px; flex: 1; }
+.task-row__title.is-done { color: var(--text-muted); text-decoration: line-through; }
+
+/* ── Daily view — Week grid ── */
+.week-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; }
+.week-col { background: var(--bg-card); border-radius: 10px; padding: 10px; min-height: 120px; }
+.week-col.is-today { border: 1.5px solid var(--accent); }
+.week-col__header { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; }
+.week-col__date { font-size: 18px; font-weight: 700; color: var(--text-primary); }
+.week-col.is-today .week-col__date { color: var(--accent); }
+
+/* ── Daily view — Month grid ── */
+.month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.month-cell { aspect-ratio: 1; background: var(--bg-card); border-radius: 8px; padding: 6px; cursor: pointer; position: relative; }
+.month-cell:hover { background: var(--bg-item); }
+.month-cell.is-today { border: 1.5px solid var(--accent); }
+.month-cell.is-other-month { opacity: 0.3; }
+.month-cell__num { font-size: 13px; font-weight: 600; }
+.month-cell__dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); }
+.month-header { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-bottom: 4px; }
+.month-header__day { text-align: center; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; padding: 4px 0; }

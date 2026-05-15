@@ -5,9 +5,11 @@ import { renderReminders } from './views/reminders.js';
 import { renderDeadliny } from './views/deadliny.js';
 import { renderNotes } from './views/notes.js';
 import { renderDashboard } from './views/dashboard.js';
+import { renderDaily } from './views/daily.js';
 import { toast } from './components/toast.js';
 
 registerRoute('dashboard', renderDashboard);
+registerRoute('daily',     renderDaily);
 registerRoute('reminders', renderReminders);
 registerRoute('deadliny',  renderDeadliny);
 registerRoute('notes',     renderNotes);
