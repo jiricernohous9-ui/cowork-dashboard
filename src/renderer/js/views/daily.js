@@ -5,10 +5,12 @@
  * @module views/daily
  */
 
-// `state` is populated lazily by renderDaily() to avoid module-level `window`
-// references that would break Node.js unit tests importing the pure functions.
+// `state` and `refreshAll` are populated lazily by renderDaily() to avoid
+// module-level `window` references that would break Node.js unit tests.
 /** @type {{ storeTasks: any[], todayIso: string, config: any } | null} */
 let state = null;
+/** @type {(() => Promise<void>) | null} */
+let refreshAll = null;
 
 // ---------------------------------------------------------------------------
 // Czech locale constants
@@ -339,6 +341,7 @@ async function renderDayMode(root, currentIso, setDate) {
   root.appendChild(header);
 
   // Fetch daily note
+  // Fetch the daily note file (may be null if it doesn't exist yet)
   let note = null;
   if (window.api?.store) {
     try {
@@ -348,31 +351,48 @@ async function renderDayMode(root, currentIso, setDate) {
     }
   }
 
+  // Merge: tasks from the daily note + any store tasks due on this day not already in the note
+  const noteTasks = note?.tasks || [];
+  const noteIds = new Set(noteTasks.map(t => t.id));
+  const storeByDate = groupTasksByDate(state.storeTasks || []);
+  const dueTasks = (storeByDate.get(currentIso) || []).filter(t => !noteIds.has(t.id));
+  const allTasks = [...noteTasks, ...dueTasks];
+
   const content = document.createElement('div');
   content.className = 'card';
   content.style.cssText = 'padding:0;overflow:hidden';
 
-  if (!note) {
-    content.innerHTML = `
-      <div class="empty" style="padding:36px">
-        Žádná denní poznámka
-        <div style="margin-top:12px">
-          <button class="btn btn--ghost btn--sm" disabled>+ Vytvořit zápisník</button>
-        </div>
-      </div>
-    `;
-  } else {
-    const tasks = note.tasks || [];
-    if (tasks.length === 0) {
-      content.innerHTML = '<div class="empty" style="padding:28px">Žádné úkoly v denní poznámce</div>';
-    } else {
-      for (const task of tasks) {
-        content.appendChild(buildTaskRow(task, currentIso));
-      }
+  if (allTasks.length > 0) {
+    for (const task of allTasks) {
+      content.appendChild(buildTaskRow(task, currentIso));
     }
+  } else {
+    // No tasks and no note — offer to create the daily note file
+    const emptyEl = document.createElement('div');
+    emptyEl.className = 'empty';
+    emptyEl.style.padding = '36px';
+    emptyEl.innerHTML = note
+      ? 'Žádné úkoly na tento den'
+      : `Žádná denní poznámka
+         <div style="margin-top:12px">
+           <button class="btn btn--ghost btn--sm" id="day-create-note">+ Vytvořit zápisník</button>
+         </div>`;
+    content.appendChild(emptyEl);
   }
 
   root.appendChild(content);
+
+  // Wire up create-note button (only rendered when note === null && no tasks)
+  content.querySelector('#day-create-note')?.addEventListener('click', async () => {
+    if (!window.api?.store) return;
+    try {
+      await window.api.store.createDailyNote(currentIso);
+      if (refreshAll) await refreshAll();
+      setDate(currentIso); // re-render this day
+    } catch (err) {
+      console.error('[daily] createDailyNote failed:', err);
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -584,6 +604,7 @@ export async function renderDaily(root) {
   if (!state) {
     const stateModule = await import('../state.js');
     state = stateModule.state;
+    refreshAll = stateModule.refreshAll;
   }
 
   // ── Persisted state ──

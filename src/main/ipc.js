@@ -39,7 +39,8 @@ export function registerIpc({ reminders, deadliny, notes, config, store }) {
     ipcMain.handle('store:addTask',        (_e, filePath, section, taskLine) => store.addTask(filePath, section, taskLine));
     ipcMain.handle('store:removeTask',     (_e, id)                 => store.removeTask(id));
     ipcMain.handle('store:searchTasks',    (_e, query)              => store.searchTasks(query));
-    ipcMain.handle('store:getDailyNote',   (_e, date)               => store.getDailyNote(date));
+    ipcMain.handle('store:getDailyNote',    (_e, date)               => store.getDailyNote(date));
     ipcMain.handle('store:getProjectNote', (_e, area)               => store.getProjectNote(area));
+    ipcMain.handle('store:createDailyNote',(_e, date)               => store.createDailyNote(date));
   }
 }

@@ -5,9 +5,9 @@
   "main": "src/main/index.js",
   "type": "module",
   "scripts": {
-    "dev": "electron .",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "dev": "npx @electron/rebuild -f -w better-sqlite3 --silent 2>/dev/null; electron .",
+    "test": "npm rebuild better-sqlite3 --silent && vitest run",
+    "test:watch": "npm rebuild better-sqlite3 --silent && vitest",
     "test:e2e": "playwright test",
     "build": "electron-builder",
     "build:mac": "electron-builder --mac",

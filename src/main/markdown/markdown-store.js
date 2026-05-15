@@ -15,6 +15,16 @@ import path from 'node:path';
 import chokidar from 'chokidar';
 import Database from 'better-sqlite3';
 
+// Czech locale constants for daily note headings
+const _DAYS_CS = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
+const _MONTHS_CS = ['ledna', 'února', 'března', 'dubna', 'května', 'června',
+  'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'];
+
+function _formatCzechHeading(dateIso) {
+  const d = new Date(dateIso + 'T00:00:00');
+  return `${_DAYS_CS[d.getDay()]} ${d.getDate()}. ${_MONTHS_CS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 import { parseFile } from './parser.js';
 import {
   updateTaskStatus,
@@ -142,6 +152,27 @@ export class MarkdownStore extends EventEmitter {
     const rel = path.join('daily', `${date}.md`);
     const abs = path.join(this._vaultDir, rel);
     return this._files.get(abs) ?? null;
+  }
+
+  /**
+   * Creates a daily note file for the given date if it doesn't exist yet.
+   * Returns the absolute path to the file.
+   * @param {string} dateIso  YYYY-MM-DD
+   * @returns {Promise<string>} absolute path
+   */
+  async createDailyNote(dateIso) {
+    const rel = path.join('daily', `${dateIso}.md`);
+    const abs = path.join(this._vaultDir, rel);
+
+    // Already loaded in memory — file exists, nothing to do
+    if (this._files.has(abs)) return abs;
+
+    const heading = _formatCzechHeading(dateIso);
+    const text = `---\ndate: ${dateIso}\ntype: daily\n---\n\n# ${heading}\n\n## Tasks\n\n`;
+
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    await this._writeFile(abs, text);
+    return abs;
   }
 
   /**
