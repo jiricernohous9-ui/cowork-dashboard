@@ -20,13 +20,12 @@ function urgencyClass(days) {
 
 function formatDate(iso, today) {
   const days = daysUntil(iso, today);
-  const d = new Date(iso + 'T00:00:00');
-  const dayNames = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
-  const day = `${dayNames[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}.`;
-  if (days < 0) return `prošlo (${day})`;
+  const [y, m, d] = iso.split('-');
+  const dateStr = `${d}/${m}/${y}`;
+  if (days < 0) return `prošlo (${dateStr})`;
   if (days === 0) return `dnes`;
   if (days === 1) return `zítra`;
-  return day;
+  return dateStr;
 }
 
 // Group deadlines by time period

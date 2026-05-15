@@ -25,7 +25,8 @@ function deadlineBadge(deadlineIso, todayIso) {
   } else if (diff < 0) {
     label = `prošlo o ${Math.abs(diff)}d`;
   } else {
-    label = deadlineIso;
+    const [y, m, d] = deadlineIso.split('-');
+    label = `${d}/${m}/${y}`;
   }
 
   if (diff <= 1) {

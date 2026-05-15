@@ -43,7 +43,8 @@ function formatDeadline(deadline, today) {
   if (days === 1) return 'zítra';
   if (days < 0) return `prošlo o ${-days}d`;
   if (days < 7) return `za ${days}d`;
-  return deadline;
+  const [y, m, d] = deadline.split('-');
+  return `${d}/${m}/${y}`;
 }
 
 function escapeHtml(s) {
@@ -75,7 +76,6 @@ function openReminderModal(reminder, areas, { fromStore = false } = {}) {
       <select class="select" id="m-status">
         <option value="todo"  ${r.status === 'todo'  ? 'selected' : ''}>📥 To Do</option>
         <option value="doing" ${r.status === 'doing' ? 'selected' : ''}>🔄 Doing</option>
-        <option value="done"  ${r.status === 'done'  ? 'selected' : ''}>✅ Done</option>
       </select>
     </div>
     <div class="modal__row"><label>Poznámky</label><textarea class="input" id="m-notes" rows="4">${escapeHtml(r.notes)}</textarea></div>

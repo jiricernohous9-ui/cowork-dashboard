@@ -10,7 +10,8 @@ function preview(body) {
 
 function fmtDate(iso) {
   if (!iso) return '';
-  return iso.slice(0, 10);
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
 }
 
 let viewMode = 'byArea';
