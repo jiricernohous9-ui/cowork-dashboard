@@ -235,7 +235,7 @@ export class MarkdownStore extends EventEmitter {
         tags:    fm.tags    ?? [],
         created: fm.created ?? null,
         updated: fm.updated ?? null,
-        body:    parsed.body ?? '',
+        body:    (parsed.body ?? '').replace(/^\n/, ''),
       });
     }
     return notes.sort((a, b) =>
@@ -445,10 +445,11 @@ export class MarkdownStore extends EventEmitter {
    */
   async updateNote(id, changes) {
     const filePath = this._noteFilePath(id);
-    const existing = this._files.get(filePath);
-    if (!existing) return; // unknown note — no-op
+    if (!this._files.has(filePath)) return; // quick pre-check outside queue
 
     return this._enqueueWrite(filePath, async () => {
+      const existing = this._files.get(filePath); // re-read inside queue for correctness
+      if (!existing) return;
       const fm       = existing.frontmatter;
       const nextBody  = changes.body  !== undefined ? changes.body  : (existing.body ?? '');
       const nextArea  = changes.area  !== undefined ? changes.area  : (fm.area  ?? null);
@@ -473,14 +474,16 @@ export class MarkdownStore extends EventEmitter {
    */
   async removeNote(id) {
     const filePath = this._noteFilePath(id);
-    this._files.delete(filePath);
-    this._removeFromIndex(filePath);
-    try {
-      await fs.unlink(filePath);
-    } catch (err) {
-      if (err.code !== 'ENOENT') throw err;
-    }
-    this.emit('changed', filePath);
+    return this._enqueueWrite(filePath, async () => {
+      this._files.delete(filePath);
+      this._removeFromIndex(filePath);
+      try {
+        await fs.unlink(filePath);
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
+      this.emit('changed', filePath);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -762,7 +765,7 @@ export class MarkdownStore extends EventEmitter {
       '---',
       'type: note',
       `id: ${meta.id}`,
-      `area: ${meta.area ?? null}`,
+      `area: ${JSON.stringify(meta.area ?? null)}`,
       `title: ${JSON.stringify(meta.title || '')}`,
     ];
     const tags = meta.tags ?? [];
@@ -779,8 +782,11 @@ export class MarkdownStore extends EventEmitter {
     return lines.join('\n') + '\n' + (body ?? '');
   }
 
-  /** @private — absolute path to a note file */
+  /** @private — absolute path to a note file; throws if id format is invalid */
   _noteFilePath(id) {
+    if (typeof id !== 'string' || !/^note-[a-z0-9]+-[a-z0-9]+$/i.test(id)) {
+      throw new Error(`invalid note id: ${id}`);
+    }
     return path.join(this._vaultDir, 'notes', `${id}.md`);
   }
 }
