@@ -10,7 +10,6 @@ const TOKEN_FILE = path.join(CONFIG_DIR, 'token.json');
 
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar',
-  'https://www.googleapis.com/auth/calendar.readonly',
 ];
 
 // ── Auth helpers ─────────────────────────────────────────────────────────────
@@ -97,7 +96,8 @@ export async function connectWithCallback() {
         server.close(); reject(err);
       }
     });
-    setTimeout(() => { server.close(); reject(new Error('Auth timeout')); }, 5 * 60_000);
+    const authTimeout = setTimeout(() => { server.close(); reject(new Error('Auth timeout')); }, 5 * 60_000);
+    server.once('close', () => clearTimeout(authTimeout));
   });
 }
 
@@ -173,7 +173,10 @@ export async function getAllEvents(timeMin, timeMax, calendarIds = null) {
   const events = [];
   for (let i = 0; i < ids.length; i++) {
     const r = results[i];
-    if (r.status === 'rejected') continue;
+    if (r.status === 'rejected') {
+      console.warn(`[calendar] getAllEvents: calendar ${ids[i]} fetch failed:`, r.reason?.message);
+      continue;
+    }
     for (const e of r.value.data.items || []) {
       if (e.status === 'cancelled') continue;
       events.push({
@@ -222,8 +225,14 @@ export async function updateEvent(calendarId, eventId, patch) {
   if (patch.description !== undefined) body.description = patch.description;
   if (patch.location    !== undefined) body.location    = patch.location;
   if (patch.recurrence  !== undefined) body.recurrence  = patch.recurrence;
-  if (patch.start !== undefined) body.start = patch.isAllDay ? { date: patch.start } : { dateTime: patch.start };
-  if (patch.end   !== undefined) body.end   = patch.isAllDay ? { date: patch.end }   : { dateTime: patch.end };
+  if (patch.start !== undefined) {
+    const allDay = patch.isAllDay ?? false;
+    body.start = allDay ? { date: patch.start } : { dateTime: patch.start };
+  }
+  if (patch.end !== undefined) {
+    const allDay = patch.isAllDay ?? false;
+    body.end = allDay ? { date: patch.end } : { dateTime: patch.end };
+  }
   await cal.events.patch({ calendarId, eventId, requestBody: body });
 }
 
