@@ -450,7 +450,7 @@ function getSectionForLine(fileContent, taskLine) {
  * @param {Map<string,string>} fileMap  Relative path → content (built from templates)
  * @returns {Promise<number>}  Number of files written/updated
  */
-async function writeFiles(basePath, fileMap) {
+export async function writeFiles(basePath, fileMap) {
   let count = 0;
   for (const [relPath, newContent] of fileMap) {
     const absPath = path.join(basePath, relPath);
