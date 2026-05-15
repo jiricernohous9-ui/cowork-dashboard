@@ -19,6 +19,7 @@ export async function renderSettings(root) {
         <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
           <code style="flex:1;background:var(--bg-secondary);padding:6px 10px;border-radius:7px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(vaultPath)}</code>
           <button class="btn btn--ghost btn--sm" id="s-open-vault">Otevřít v Finderu</button>
+          <button class="btn btn--ghost btn--sm" id="s-change-vault">Změnit vault…</button>
         </div>
         <div style="color:var(--text-ghost);font-size:11px">
           Markdown soubory jsou uloženy v tomto adresáři. Sledovaný přes chokidar — změny se projeví okamžitě.
@@ -50,6 +51,16 @@ export async function renderSettings(root) {
       await window.api.system.openPath(cfg?.vaultPath ?? '');
     } catch (err) {
       toast('Nelze otevřít: ' + err.message);
+    }
+  });
+
+  // ── Change vault path ──
+  root.querySelector('#s-change-vault').addEventListener('click', async () => {
+    const result = await window.api.system.selectVaultPath();
+    if (result) {
+      // App will relaunch — show feedback briefly
+      root.querySelector('#s-change-vault').textContent = 'Restartování…';
+      root.querySelector('#s-change-vault').disabled = true;
     }
   });
 

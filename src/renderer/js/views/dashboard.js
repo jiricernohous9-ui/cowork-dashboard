@@ -5,6 +5,30 @@ import { toast } from '../components/toast.js';
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+
+function detectAreaFromTitle(title, config) {
+  if (!title || !config) return null;
+  const lower = title.toLowerCase();
+  const validAreas = (config.areas || []).map(a => a.key);
+  const keywords = config.areaKeywords || {};
+
+  // #hashtag → area key match
+  for (const [, tag] of lower.matchAll(/#(\w+)/g)) {
+    const matched = validAreas.find(a => a.toLowerCase() === tag);
+    if (matched) return matched;
+  }
+
+  // keyword match from config.areaKeywords
+  for (const [area, kwList] of Object.entries(keywords)) {
+    if (!validAreas.includes(area)) continue;
+    for (const kw of kwList) {
+      if (lower.includes(kw.toLowerCase())) return area;
+    }
+  }
+
+  return null;
+}
+
 function daysUntil(iso, today) {
   return Math.round((new Date(iso + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86_400_000);
 }
@@ -211,10 +235,12 @@ export async function renderDashboard(root) {
   quick.addEventListener('keydown', async (e) => {
     if (e.key === 'Enter' && quick.value.trim()) {
       try {
+        const title = quick.value.trim();
+        const area  = detectAreaFromTitle(title, state.config);
         if (state.storeEnabled && window.api.store) {
-          await window.api.store.createTask({ title: quick.value.trim(), type: 'reminder' });
+          await window.api.store.createTask({ title, area, type: 'reminder' });
         } else {
-          await window.api.notes.add({ body: quick.value.trim() });
+          await window.api.notes.add({ body: title });
         }
         quick.value = '';
         await refreshAll();

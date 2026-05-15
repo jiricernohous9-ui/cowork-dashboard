@@ -19,6 +19,9 @@ function formatDateCs(iso) {
 }
 
 function areaCount(areaKey) {
+  if (state.storeEnabled) {
+    return state.storeTasks.filter(t => t.area === areaKey && t.status !== 'done').length;
+  }
   const { reminders, deadliny } = state;
   return reminders.filter(r => r.area === areaKey && r.status !== 'done').length
        + deadliny.filter(d => d.area === areaKey).length;

@@ -39,6 +39,7 @@ contextBridge.exposeInMainWorld('api', {
   system: {
     firstRun: () => invoke('system:firstRun'),
     openPath: (p) => invoke('system:openPath', p),
+    selectVaultPath: () => invoke('system:selectVaultPath'),
   },
   store: {
     getAllTasks:     ()                           => invoke('store:getAllTasks'),

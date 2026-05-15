@@ -1,4 +1,4 @@
-import { ipcMain, shell } from 'electron';
+import { ipcMain, shell, app, dialog } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
@@ -101,4 +101,22 @@ export function registerIpc({ reminders, deadliny, notes, config, store }) {
   }
 
   ipcMain.handle('system:openPath', (_e, p) => shell.openPath(p));
+
+  ipcMain.handle('system:selectVaultPath', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog({
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Vyber složku vaultu (Cowork OS)',
+      buttonLabel: 'Vybrat',
+    });
+    if (canceled || !filePaths.length) return null;
+    const newPath = filePaths[0];
+    // Persist the new vault path
+    const cfg = await config.load();
+    cfg.vaultPath = newPath;
+    await config.save(cfg);
+    // Relaunch so the new MarkdownStore path takes effect
+    app.relaunch();
+    app.quit();
+    return newPath;
+  });
 }
