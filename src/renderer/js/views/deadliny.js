@@ -275,14 +275,10 @@ async function renderGcalStatus(container, gcalEvents, root) {
     `;
     container.querySelector('#gcal-connect')?.addEventListener('click', async () => {
       try {
-        const url = await window.api.calendar.getAuthUrl();
-        alert('Otevři v prohlížeči:\n' + url + '\n\nPo souhlasu vlož kód:');
-        const code = prompt('Kód z prohlížeče:');
-        if (code) {
-          await window.api.calendar.saveCode(code.trim());
-          toast('Google Calendar propojen ✓');
-          renderDeadliny(root);
-        }
+        toast('Otevírám prohlížeč…');
+        await window.api.calendar.connect();
+        toast('Google Calendar propojen ✓');
+        renderDeadliny(root);
       } catch (err) {
         alert(err.message === 'NO_CREDENTIALS' ? 'Chybí credentials.json' : err.message);
       }

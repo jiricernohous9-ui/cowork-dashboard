@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   calendar: {
     isConnected:         () => invoke('calendar:isConnected'),
+    connect:             () => invoke('calendar:connect'),
     getAuthUrl:          () => invoke('calendar:getAuthUrl'),
     saveCode:            (code) => invoke('calendar:saveCode', code),
     todayEvents:         () => invoke('calendar:todayEvents'),

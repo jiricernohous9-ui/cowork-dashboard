@@ -1,5 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
+import http from 'node:http';
 import os from 'node:os';
 import { google } from 'googleapis';
 
@@ -20,7 +21,7 @@ let cachedEvents = null;
 let cacheExpiry = 0;
 const CACHE_TTL_MS = 5 * 60_000;
 
-async function loadOAuth() {
+async function loadOAuth(redirectUri = null) {
   let creds;
   try {
     creds = JSON.parse(await fs.readFile(CREDENTIALS_FILE, 'utf8'));
@@ -28,7 +29,8 @@ async function loadOAuth() {
     throw new Error('NO_CREDENTIALS');
   }
   const { client_id, client_secret, redirect_uris } = creds.installed || creds.web;
-  const oAuth2 = new google.auth.OAuth2(client_id, client_secret, redirect_uris[0]);
+  const uri = redirectUri ?? redirect_uris[0];
+  const oAuth2 = new google.auth.OAuth2(client_id, client_secret, uri);
   try {
     const token = JSON.parse(await fs.readFile(TOKEN_FILE, 'utf8'));
     oAuth2.setCredentials(token);
@@ -36,6 +38,62 @@ async function loadOAuth() {
   } catch {
     return { oAuth2, hasToken: false };
   }
+}
+
+// Opens system browser, starts local server to capture OAuth callback automatically.
+export async function connectWithCallback() {
+  const PORT = 3000;
+  const REDIRECT = `http://localhost:${PORT}`;
+
+  return new Promise(async (resolve, reject) => {
+    const server = http.createServer(async (req, res) => {
+      // Ignore favicon etc.
+      if (!req.url || (!req.url.startsWith('/?') && req.url !== '/')) {
+        res.writeHead(204); res.end(); return;
+      }
+      const qs = new URL(req.url, REDIRECT).searchParams;
+      const code  = qs.get('code');
+      const error = qs.get('error');
+
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!DOCTYPE html><html><body style="font-family:-apple-system,sans-serif;text-align:center;padding:60px;background:#1c1c1e;color:#f5f5f7"><h2>✅ Hotovo!</h2><p>Zavři tuto kartu a vrať se do appky.</p></body></html>');
+      server.close();
+
+      if (error) { reject(new Error(error)); return; }
+      if (!code)  { reject(new Error('No code received')); return; }
+
+      try {
+        const { oAuth2 } = await loadOAuth(REDIRECT);
+        const { tokens } = await oAuth2.getToken(code);
+        await fs.mkdir(CONFIG_DIR, { recursive: true });
+        await fs.writeFile(TOKEN_FILE, JSON.stringify(tokens, null, 2));
+        resolve(true);
+      } catch (err) {
+        reject(err);
+      }
+    });
+
+    server.on('error', reject);
+
+    server.listen(PORT, '127.0.0.1', async () => {
+      try {
+        const { oAuth2 } = await loadOAuth(REDIRECT);
+        const authUrl = oAuth2.generateAuthUrl({
+          access_type: 'offline',
+          scope: SCOPES,
+          prompt: 'consent',
+        });
+        const { shell } = await import('electron');
+        shell.openExternal(authUrl);
+      } catch (err) {
+        server.close();
+        reject(err);
+      }
+    });
+
+    // Timeout after 5 minutes
+    setTimeout(() => { server.close(); reject(new Error('Auth timeout')); }, 5 * 60_000);
+  });
 }
 
 export async function isConnected() {

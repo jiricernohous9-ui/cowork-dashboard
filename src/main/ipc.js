@@ -22,6 +22,7 @@ export function registerIpc({ reminders, deadliny, notes, config }) {
   ipcMain.handle('config:save', (_e, cfg) => config.save(cfg));
 
   ipcMain.handle('calendar:isConnected',          () => calendar.isConnected());
+  ipcMain.handle('calendar:connect',              () => calendar.connectWithCallback());
   ipcMain.handle('calendar:getAuthUrl',           () => calendar.getAuthUrl());
   ipcMain.handle('calendar:saveCode',             (_e, code) => calendar.saveCode(code));
   ipcMain.handle('calendar:todayEvents',          () => calendar.todayEvents());
