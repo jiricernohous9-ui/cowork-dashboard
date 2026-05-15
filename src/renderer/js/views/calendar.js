@@ -369,6 +369,201 @@ function attachDragHandlers(root, state) {
   // Stub — full implementation added in Task 9
 }
 
+// ── Week view ─────────────────────────────────────────────────────────────────
+
+async function renderWeekMode(root, anchorIso, setAnchor, openEventModal) {
+  const state    = await getState();
+  const todayIso = state.todayIso;
+  const dates    = getWeekDates(anchorIso);
+
+  // Header
+  const header = document.createElement('div');
+  header.className = 'cal-header';
+
+  const prevBtn = document.createElement('button');
+  prevBtn.className = 'btn btn--ghost btn--sm';
+  prevBtn.textContent = '<';
+  prevBtn.addEventListener('click', () => setAnchor(addDays(dates[0], -7)));
+
+  const nextBtn = document.createElement('button');
+  nextBtn.className = 'btn btn--ghost btn--sm';
+  nextBtn.textContent = '>';
+  nextBtn.addEventListener('click', () => setAnchor(addDays(dates[0], 7)));
+
+  const fmt = (iso) => {
+    const d = new Date(iso + 'T00:00:00');
+    return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}`;
+  };
+  const heading = document.createElement('h2');
+  heading.className = 'cal-header__title';
+  heading.textContent = `${fmt(dates[0])} – ${fmt(dates[6])} ${new Date(dates[6]+'T00:00:00').getFullYear()}`;
+
+  header.appendChild(prevBtn);
+  header.appendChild(heading);
+
+  if (!dates.includes(todayIso)) {
+    const todayBtn = document.createElement('button');
+    todayBtn.className = 'btn btn--ghost btn--sm cal-header__today-btn';
+    todayBtn.textContent = 'Dnes';
+    todayBtn.addEventListener('click', () => setAnchor(todayIso));
+    header.appendChild(todayBtn);
+  }
+  header.appendChild(nextBtn);
+  root.appendChild(header);
+
+  renderCalChips(root, state);
+
+  // All-day strip (7 columns)
+  const allDayEvts = state.calendarEvents.filter(e => e.isAllDay);
+  renderAllDayStrip(root, allDayEvts, 'week', dates, openEventModal);
+
+  // Week column headers
+  const weekHdr = document.createElement('div');
+  weekHdr.className = 'cal-week-header cal-week-header--7';
+  weekHdr.appendChild(document.createElement('div')); // time-label spacer
+  for (let i = 0; i < 7; i++) {
+    const d   = new Date(dates[i] + 'T00:00:00');
+    const isT = dates[i] === todayIso;
+    const hdr = document.createElement('div');
+    hdr.className = 'cal-week-col-hdr';
+    hdr.innerHTML = `
+      <div class="cal-week-col-hdr__name">${DAYS_WEEK_CS[i]}</div>
+      <div class="cal-week-col-hdr__num${isT ? ' cal-week-col-hdr__num--today' : ''}">${d.getDate()}</div>
+    `;
+    weekHdr.appendChild(hdr);
+  }
+  root.appendChild(weekHdr);
+
+  // Timeline
+  const scroll = document.createElement('div');
+  scroll.className = 'cal-scroll';
+  const grid = document.createElement('div');
+  grid.className = 'cal-grid cal-grid--week';
+  grid.appendChild(buildTimeLabels());
+
+  for (let i = 0; i < 7; i++) {
+    const iso      = dates[i];
+    const isToday  = iso === todayIso;
+    const dayEvts  = state.calendarEvents.filter(e =>
+      !e.isAllDay && (e.start || '').startsWith(iso));
+    const colEl    = buildDayColumn(iso, dayEvts, isToday ? ' is-today' : '', openEventModal);
+    attachNowLine(colEl, todayIso, iso);
+    grid.appendChild(colEl);
+  }
+
+  scroll.appendChild(grid);
+  root.appendChild(scroll);
+
+  const scrollTo = dates.includes(todayIso)
+    ? Math.max((new Date().getHours() - 1) * 60, 0)
+    : 8 * 60;
+  requestAnimationFrame(() => { scroll.scrollTop = scrollTo * PX_PER_MIN; });
+}
+
+// ── Month view ─────────────────────────────────────────────────────────────────
+
+async function renderMonthCalMode(root, year, month, setMonth, switchToDay, openEventModal) {
+  const state    = await getState();
+  const todayIso = state.todayIso;
+
+  // Header
+  const header = document.createElement('div');
+  header.className = 'cal-header';
+
+  const prevBtn = document.createElement('button');
+  prevBtn.className = 'btn btn--ghost btn--sm';
+  prevBtn.textContent = '<';
+  prevBtn.addEventListener('click', () => { const {year:y,month:m}=offsetMonth(year,month,-1); setMonth(y,m); });
+
+  const nextBtn = document.createElement('button');
+  nextBtn.className = 'btn btn--ghost btn--sm';
+  nextBtn.textContent = '>';
+  nextBtn.addEventListener('click', () => { const {year:y,month:m}=offsetMonth(year,month,1); setMonth(y,m); });
+
+  const heading = document.createElement('h2');
+  heading.className = 'cal-header__title';
+  heading.textContent = `${MONTHS_FULL_CS[month]} ${year}`;
+
+  header.appendChild(prevBtn);
+  header.appendChild(heading);
+
+  const td = new Date(todayIso + 'T00:00:00');
+  if (year !== td.getFullYear() || month !== td.getMonth()) {
+    const todayBtn = document.createElement('button');
+    todayBtn.className = 'btn btn--ghost btn--sm cal-header__today-btn';
+    todayBtn.textContent = 'Dnes';
+    todayBtn.addEventListener('click', () => { const d = new Date(); setMonth(d.getFullYear(), d.getMonth()); });
+    header.appendChild(todayBtn);
+  }
+  header.appendChild(nextBtn);
+  root.appendChild(header);
+
+  renderCalChips(root, state);
+
+  // Day-of-week header row
+  const dayHdr = document.createElement('div');
+  dayHdr.className = 'gcal-header';
+  for (const name of DAYS_WEEK_CS) {
+    const c = document.createElement('div');
+    c.className = 'gcal-header__day';
+    c.textContent = name;
+    dayHdr.appendChild(c);
+  }
+  root.appendChild(dayHdr);
+
+  // Grid
+  const grid = document.createElement('div');
+  grid.className = 'gcal-grid';
+
+  const cells   = getMonthGrid(year, month);
+  const MAX_VIS = 3;
+
+  for (const { iso, inMonth } of cells) {
+    const cell    = document.createElement('div');
+    const isToday = iso === todayIso;
+    cell.className = 'gcal-cell' + (isToday ? ' is-today' : '') + (!inMonth ? ' is-other-month' : '');
+
+    const d = new Date(iso + 'T00:00:00');
+    const numRow = document.createElement('div');
+    numRow.className = 'gcal-cell__num-row';
+    const numSpan = document.createElement('span');
+    numSpan.className = 'gcal-cell__num' + (isToday ? ' gcal-cell__num--today' : '');
+    numSpan.textContent = String(d.getDate());
+    numRow.appendChild(numSpan);
+    cell.appendChild(numRow);
+
+    // GCal events on this day
+    const dayEvts = state.calendarEvents.filter(e => {
+      const dateStr = e.isAllDay ? e.start.slice(0,10) : (e.start||'').slice(0,10);
+      return dateStr === iso;
+    });
+
+    const visible  = dayEvts.slice(0, MAX_VIS);
+    const overflow = dayEvts.length - visible.length;
+
+    for (const ev of visible) {
+      const pill = document.createElement('div');
+      pill.className = 'gcal-event';
+      pill.style.cssText = `background:${ev.calendarColor};color:#fff`;
+      pill.textContent = ev.summary;
+      pill.addEventListener('click', (e) => { e.stopPropagation(); openEventModal(ev); });
+      cell.appendChild(pill);
+    }
+
+    if (overflow > 0) {
+      const more = document.createElement('div');
+      more.className = 'gcal-event--more';
+      more.textContent = `+${overflow} další`;
+      cell.appendChild(more);
+    }
+
+    cell.addEventListener('click', () => switchToDay(iso));
+    grid.appendChild(cell);
+  }
+
+  root.appendChild(grid);
+}
+
 // ── Export main render function ───────────────────────────────────────────────
 
 export async function renderCalendar(root) {
