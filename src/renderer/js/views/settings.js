@@ -67,7 +67,7 @@ export async function renderSettings(root) {
       migrateStatus.textContent =
         `✓ Hotovo — ${result.filesWritten} souborů, ` +
         `${result.remindersCount} rem, ${result.deadlinesCount} ddl, ${result.notesCount} poznámek`;
-      renderSettings(root);
+      // Do NOT re-render — would wipe the success message before user reads it
     } catch (err) {
       migrateStatus.style.color = 'var(--urgency-red)';
       migrateStatus.textContent = 'Chyba: ' + err.message;

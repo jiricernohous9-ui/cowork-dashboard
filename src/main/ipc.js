@@ -81,18 +81,22 @@ export function registerIpc({ reminders, deadliny, notes, config, store }) {
     ipcMain.handle('store:removeNote',  (_e, id)            => store.removeNote(id));
 
     ipcMain.handle('store:migrateJson', async () => {
-      const dataDir = path.join(os.homedir(), '.config', 'cowork-dashboard');
-      const reminders = await _loadJsonArray(path.join(dataDir, 'reminders.json'));
-      const deadlines  = await _loadJsonArray(path.join(dataDir, 'deadliny.json'));
-      const notes      = await _loadNoteFiles(path.join(dataDir, 'notes'));
-      const fileMap      = buildFileMap(reminders, deadlines, notes);
-      const filesWritten = await writeFiles(store.vaultDir, fileMap);
-      return {
-        filesWritten,
-        remindersCount: reminders.length,
-        deadlinesCount:  deadlines.length,
-        notesCount:      notes.length,
-      };
+      try {
+        const dataDir = path.join(os.homedir(), '.config', 'cowork-dashboard');
+        const reminders = await _loadJsonArray(path.join(dataDir, 'reminders.json'));
+        const deadlines  = await _loadJsonArray(path.join(dataDir, 'deadliny.json'));
+        const notes      = await _loadNoteFiles(path.join(dataDir, 'notes'));
+        const fileMap      = buildFileMap(reminders, deadlines, notes);
+        const filesWritten = await writeFiles(store.vaultDir, fileMap);
+        return {
+          filesWritten,
+          remindersCount: reminders.length,
+          deadlinesCount:  deadlines.length,
+          notesCount:      notes.length,
+        };
+      } catch (err) {
+        throw new Error(`Migrace selhala: ${err.message}`);
+      }
     });
   }
 
