@@ -11,6 +11,8 @@ export const state = {
   filters: { area: 'all' },
   todayIso: new Date().toISOString().slice(0, 10),
   calendarConnected: null,
+  calendarEvents: [],
+  calendars:      [],
 };
 
 const listeners = new Set();
@@ -36,7 +38,18 @@ export async function refreshAll() {
     state.storeNotes = await window.api.store.getAllNotes().catch(() => []);
   }
   state.calendarConnected = await window.api.calendar.isConnected().catch(() => null);
+  await refreshCalendar();
   notify();
+}
+
+export async function refreshCalendar() {
+  if (!window.api?.calendar?.getCached) return;
+  try {
+    const { calendars, events } = await window.api.calendar.getCached();
+    state.calendars      = calendars ?? [];
+    state.calendarEvents = events    ?? [];
+    notify();
+  } catch { /* not connected */ }
 }
 
 // Listen for external vault changes and auto-refresh
@@ -44,5 +57,13 @@ export async function refreshAll() {
 if (window.api.onStoreChanged) {
   window.api.onStoreChanged(async () => {
     await refreshAll();
+  });
+}
+
+if (window.api?.onCalendarChanged) {
+  window.api.onCalendarChanged((data) => {
+    state.calendars      = data.calendars ?? [];
+    state.calendarEvents = data.events    ?? [];
+    notify();
   });
 }

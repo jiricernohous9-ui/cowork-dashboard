@@ -11,6 +11,7 @@ import { Notes } from './services/notes.js';
 import { migrate } from './services/migration.js';
 import { registerIpc } from './ipc.js';
 import { MarkdownStore } from './markdown/markdown-store.js';
+import { CalendarSync } from './services/calendar-sync.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -59,8 +60,13 @@ async function bootstrap() {
     console.error('[MarkdownStore] watcher error:', err);
   });
 
-  registerIpc({ reminders, deadliny, notes, config, store });
-  return { migrationResult };
+  const calendarSync = new CalendarSync();
+  // Start non-blocking — if no credentials yet it's a no-op
+  calendarSync.start().catch(err => console.error('[CalendarSync] start failed:', err));
+  calendarSync.on('error', (err) => console.error('[CalendarSync] error:', err));
+
+  registerIpc({ reminders, deadliny, notes, config, store, calendarSync });
+  return { migrationResult, calendarSync };
 }
 
 async function createWindow() {
@@ -88,10 +94,18 @@ async function createWindow() {
 }
 
 app.whenReady().then(async () => {
-  const { migrationResult } = await bootstrap();
+  const { migrationResult, calendarSync } = await bootstrap();
   cachedMigrationResult = migrationResult;
   ipcMain.handle('system:firstRun', () => cachedMigrationResult);
   createWindow();
+
+  // Push initial calendar data once renderer is ready
+  const wins = BrowserWindow.getAllWindows();
+  if (wins[0]) {
+    wins[0].webContents.once('did-finish-load', () => {
+      calendarSync.pollNow().catch(() => {});
+    });
+  }
 });
 
 app.on('window-all-closed', () => {

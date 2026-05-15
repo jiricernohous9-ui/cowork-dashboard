@@ -35,6 +35,15 @@ contextBridge.exposeInMainWorld('api', {
     upcomingEvents:      (days) => invoke('calendar:upcomingEvents', days),
     createDeadlineEvent: (data) => invoke('calendar:createDeadlineEvent', data),
     deleteDeadlineEvent: (id)   => invoke('calendar:deleteDeadlineEvent', id),
+    listCalendars:    ()                           => invoke('calendar:listCalendars'),
+    getCached:        ()                           => invoke('calendar:getCached'),
+    syncNow:          ()                           => invoke('calendar:syncNow'),
+    createEvent:      (calId, data)               => invoke('calendar:createEvent', calId, data),
+    updateEvent:      (calId, evId, patch)         => invoke('calendar:updateEvent', calId, evId, patch),
+    deleteEvent:      (calId, evId)               => invoke('calendar:deleteEvent', calId, evId),
+    moveEvent:        (calId, evId, s, e, allDay) => invoke('calendar:moveEvent', calId, evId, s, e, allDay),
+    saveVisibility:   (ids)                       => invoke('calendar:saveVisibility', ids),
+    saveNotifMinutes: (min)                       => invoke('calendar:saveNotifMinutes', min),
   },
   system: {
     firstRun: () => invoke('system:firstRun'),
@@ -61,4 +70,6 @@ contextBridge.exposeInMainWorld('api', {
   },
   onStoreChanged:  (callback) => ipcRenderer.on('store:changed', callback),
   offStoreChanged: (callback) => ipcRenderer.removeListener('store:changed', callback),
+  onCalendarChanged:  (cb) => ipcRenderer.on('calendar:changed', (_e, data) => cb(data)),
+  offCalendarChanged: (cb) => ipcRenderer.removeListener('calendar:changed', cb),
 });

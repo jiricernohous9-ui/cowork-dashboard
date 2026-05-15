@@ -26,7 +26,7 @@ async function _loadNoteFiles(notesDir) {
   } catch { return []; }
 }
 
-export function registerIpc({ reminders, deadliny, notes, config, store }) {
+export function registerIpc({ reminders, deadliny, notes, config, store, calendarSync }) {
   ipcMain.handle('reminders:list',   () => reminders.list());
   ipcMain.handle('reminders:add',    (_e, data) => reminders.add(data));
   ipcMain.handle('reminders:update', (_e, id, patch) => reminders.update(id, patch));
@@ -54,6 +54,49 @@ export function registerIpc({ reminders, deadliny, notes, config, store }) {
   ipcMain.handle('calendar:upcomingEvents',       (_e, days) => calendar.upcomingEvents(days));
   ipcMain.handle('calendar:createDeadlineEvent',  (_e, data) => calendar.createDeadlineEvent(data));
   ipcMain.handle('calendar:deleteDeadlineEvent',  (_e, id)   => calendar.deleteDeadlineEvent(id));
+
+  // ── Full-calendar handlers ───────────────────────────────────────────────
+  ipcMain.handle('calendar:listCalendars', () => calendarSync.getCalendars());
+  ipcMain.handle('calendar:getCached',     () => ({
+    calendars: calendarSync.getCalendars(),
+    events:    calendarSync.getEvents(),
+  }));
+  ipcMain.handle('calendar:syncNow', async () => {
+    await calendarSync.pollNow();
+    return { ok: true };
+  });
+  ipcMain.handle('calendar:createEvent', async (_e, calId, data) => {
+    const id = await calendar.createEvent(calId, data);
+    calendarSync.pollNow();   // fire-and-forget re-poll
+    return id;
+  });
+  ipcMain.handle('calendar:updateEvent', async (_e, calId, evId, patch) => {
+    await calendar.updateEvent(calId, evId, patch);
+    calendarSync.pollNow();
+  });
+  ipcMain.handle('calendar:deleteEvent', async (_e, calId, evId) => {
+    await calendar.deleteEvent(calId, evId);
+    calendarSync.pollNow();
+  });
+  ipcMain.handle('calendar:moveEvent', async (_e, calId, evId, start, end, allDay) => {
+    await calendar.moveEvent(calId, evId, start, end, allDay);
+    calendarSync.pollNow();
+  });
+  ipcMain.handle('calendar:saveVisibility', async (_e, visibleIds) => {
+    const cfg = await config.load();
+    if (!cfg.calendar) cfg.calendar = {};
+    cfg.calendar.visibleCalendarIds = visibleIds;
+    await config.save(cfg);
+    calendarSync._visibleIds = visibleIds;
+    await calendarSync.pollNow();
+  });
+  ipcMain.handle('calendar:saveNotifMinutes', async (_e, minutes) => {
+    const cfg = await config.load();
+    if (!cfg.calendar) cfg.calendar = {};
+    cfg.calendar.notificationMinutesBefore = minutes;
+    await config.save(cfg);
+    calendarSync._notifMinutes = minutes;
+  });
 
   // Store-backed handlers (markdown-based API)
   if (store) {
