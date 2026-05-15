@@ -63,7 +63,7 @@ async function bootstrap() {
   return { migrationResult };
 }
 
-function createWindow() {
+async function createWindow() {
   const { width: sw, height: sh } = screen.getPrimaryDisplay().workAreaSize;
   const winW = Math.floor(sw / 2);
 
@@ -77,6 +77,14 @@ function createWindow() {
     },
   });
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+
+  // ── Dev: auto-reload renderer on file changes ──
+  if (!app.isPackaged) {
+    const { watch } = await import('chokidar');
+    const rendererDir = path.join(__dirname, '..', 'renderer');
+    watch(rendererDir, { ignoreInitial: true })
+      .on('change', () => mainWindow?.webContents?.reload());
+  }
 }
 
 app.whenReady().then(async () => {
