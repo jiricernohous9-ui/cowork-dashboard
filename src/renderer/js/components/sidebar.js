@@ -7,6 +7,7 @@ const TABS = [
   { key: 'reminders', label: 'Reminders', icon: '📋' },
   { key: 'deadliny',  label: 'Deadliny',  icon: '📅' },
   { key: 'notes',     label: 'Poznámky',  icon: '📝' },
+  { key: 'settings',  label: 'Nastavení', icon: '⚙' },
 ];
 
 function formatDateCs(iso) {

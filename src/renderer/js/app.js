@@ -7,12 +7,14 @@ import { renderNotes } from './views/notes.js';
 import { renderDashboard } from './views/dashboard.js';
 import { renderDaily } from './views/daily.js';
 import { toast } from './components/toast.js';
+import { renderSettings } from './views/settings.js';
 
 registerRoute('dashboard', renderDashboard);
 registerRoute('daily',     renderDaily);
 registerRoute('reminders', renderReminders);
 registerRoute('deadliny',  renderDeadliny);
 registerRoute('notes',     renderNotes);
+registerRoute('settings',  renderSettings);
 
 (async () => {
   await refreshAll();

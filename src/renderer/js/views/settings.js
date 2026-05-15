@@ -1,0 +1,96 @@
+import { state, refreshAll } from '../state.js';
+import { toast } from '../components/toast.js';
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+export async function renderSettings(root) {
+  const cfg = state.config;
+  const vaultPath = cfg?.vaultPath ?? '~/Cowork OS (výchozí)';
+
+  root.innerHTML = `
+    <div style="max-width:640px">
+      <h2 style="margin:0 0 24px 0">Nastavení</h2>
+
+      <section class="card" style="margin-bottom:20px;padding:18px 20px">
+        <div class="section-label" style="margin-bottom:10px">VAULT</div>
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
+          <code style="flex:1;background:var(--bg-secondary);padding:6px 10px;border-radius:7px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(vaultPath)}</code>
+          <button class="btn btn--ghost btn--sm" id="s-open-vault">Otevřít v Finderu</button>
+        </div>
+        <div style="color:var(--text-ghost);font-size:11px">
+          Markdown soubory jsou uloženy v tomto adresáři. Sledovaný přes chokidar — změny se projeví okamžitě.
+        </div>
+      </section>
+
+      <section class="card" style="margin-bottom:20px;padding:18px 20px">
+        <div class="section-label" style="margin-bottom:10px">MIGRACE DAT</div>
+        <div style="color:var(--text-secondary);font-size:13px;margin-bottom:14px">
+          Importuje stávající JSON data (reminders, deadliny, poznámky) do vaultu jako markdown soubory.
+          Existující soubory ve vaultu budou zachovány — data se pouze přidají.
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <button class="btn" id="s-migrate">Importovat JSON → Vault</button>
+          <span id="s-migrate-status" style="font-size:13px;color:var(--text-muted)"></span>
+        </div>
+      </section>
+
+      <section class="card" style="padding:18px 20px">
+        <div class="section-label" style="margin-bottom:10px">STATISTIKY</div>
+        <div id="s-stats" style="color:var(--text-secondary);font-size:13px">Načítám…</div>
+      </section>
+    </div>
+  `;
+
+  // ── Open vault in Finder ──
+  root.querySelector('#s-open-vault').addEventListener('click', async () => {
+    try {
+      await window.api.system.openPath(cfg?.vaultPath ?? '');
+    } catch (err) {
+      toast('Nelze otevřít: ' + err.message);
+    }
+  });
+
+  // ── Migration ──
+  const migrateBtn    = root.querySelector('#s-migrate');
+  const migrateStatus = root.querySelector('#s-migrate-status');
+
+  migrateBtn.addEventListener('click', async () => {
+    migrateBtn.disabled = true;
+    migrateStatus.textContent = 'Probíhá…';
+    try {
+      const result = await window.api.store.migrateJson();
+      await refreshAll();
+      migrateStatus.style.color = 'var(--urgency-green, #30d158)';
+      migrateStatus.textContent =
+        `✓ Hotovo — ${result.filesWritten} souborů, ` +
+        `${result.remindersCount} rem, ${result.deadlinesCount} ddl, ${result.notesCount} poznámek`;
+      renderSettings(root);
+    } catch (err) {
+      migrateStatus.style.color = 'var(--urgency-red)';
+      migrateStatus.textContent = 'Chyba: ' + err.message;
+      migrateBtn.disabled = false;
+    }
+  });
+
+  // ── Stats ──
+  const statsEl = root.querySelector('#s-stats');
+  try {
+    const tasks = state.storeTasks ?? [];
+    const notes = state.storeNotes ?? [];
+    const doing  = tasks.filter(t => t.status === 'doing').length;
+    const ddl    = tasks.filter(t => t.deadline).length;
+    statsEl.innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+        <div><div style="font-size:22px;font-weight:600;color:var(--text-primary)">${tasks.length}</div><div>úkoly celkem</div></div>
+        <div><div style="font-size:22px;font-weight:600;color:var(--cal-blue)">${doing}</div><div>doing</div></div>
+        <div><div style="font-size:22px;font-weight:600;color:var(--urgency-red)">${ddl}</div><div>deadliny</div></div>
+        <div><div style="font-size:22px;font-weight:600;color:var(--text-muted)">${notes.length}</div><div>poznámky</div></div>
+      </div>
+    `;
+  } catch {
+    statsEl.textContent = 'Statistiky nejsou dostupné.';
+  }
+}
