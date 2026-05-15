@@ -66,6 +66,16 @@ export function renderSidebar() {
       }
     }
 
+    if (state.calendarConnected !== null) {
+      const calEl = document.createElement('div');
+      calEl.style.cssText = 'display:flex;align-items:center;gap:6px;padding:8px 12px 0;font-size:11px;color:var(--text-muted)';
+      const dot = document.createElement('span');
+      dot.style.cssText = `width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:${state.calendarConnected ? 'var(--urgency-green)' : 'var(--urgency-yellow)'}`;
+      calEl.appendChild(dot);
+      calEl.appendChild(document.createTextNode('Google Calendar'));
+      sidebar.appendChild(calEl);
+    }
+
     const dateEl = document.createElement('div');
     dateEl.className = 'sidebar__date';
     dateEl.textContent = formatDateCs(state.todayIso);

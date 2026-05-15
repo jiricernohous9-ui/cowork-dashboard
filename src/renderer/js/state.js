@@ -10,6 +10,7 @@ export const state = {
   currentView: 'dashboard',
   filters: { area: 'all' },
   todayIso: new Date().toISOString().slice(0, 10),
+  calendarConnected: null,
 };
 
 const listeners = new Set();
@@ -34,6 +35,7 @@ export async function refreshAll() {
     state.storeTasks = await window.api.store.getAllTasks().catch(() => []);
     state.storeNotes = await window.api.store.getAllNotes().catch(() => []);
   }
+  state.calendarConnected = await window.api.calendar.isConnected().catch(() => null);
   notify();
 }
 
