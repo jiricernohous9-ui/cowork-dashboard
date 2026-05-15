@@ -170,6 +170,22 @@ function buildDayColumn(iso, timedEvents, colClass, openModal) {
     colEl.appendChild(buildEventEl(ev, colEl, openModal));
   }
 
+  // Click-to-create: clicking empty background opens create modal with pre-filled time
+  colEl.addEventListener('click', (e) => {
+    const isBackground =
+      e.target === colEl ||
+      e.target.classList.contains('cal-col__hour') ||
+      e.target.classList.contains('cal-col__hour--half');
+    if (!isBackground) return;
+
+    const rect   = colEl.getBoundingClientRect();
+    const scroll = colEl.closest('.cal-scroll');
+    const relY   = e.clientY - rect.top + (scroll?.scrollTop ?? 0);
+    const mins   = Math.round(relY / (15 * PX_PER_MIN)) * 15;
+    const clampedMins = Math.max(0, Math.min(mins, 23 * 60));
+    openModal({ _isNew: true, start: buildLocalISO(iso, clampedMins), end: buildLocalISO(iso, clampedMins + 60) });
+  });
+
   return colEl;
 }
 
@@ -351,18 +367,70 @@ function renderAllDayStrip(root, allDayEvents, mode, dates, openEventModal) {
     }
     strip.appendChild(col);
   } else {
-    // week: one column per day
-    for (const iso of dates) {
-      const col = document.createElement('div');
-      col.className = 'cal-allday__col';
-      const dayEvents = allDayEvents.filter(e => {
-        const start = e.start.slice(0, 10);
-        const end   = e.end.slice(0, 10);
-        return start <= iso && end > iso;
-      });
-      for (const ev of dayEvents) col.appendChild(buildAllDayEl(ev, openEventModal));
-      strip.appendChild(col);
+    // week: CSS-grid spanning pills — one pill per event, spanning multiple columns
+    // Filter events that intersect any day in this week
+    const weekStart = dates[0];
+    const weekEnd   = addDays(dates[6], 1); // exclusive
+    const relevant  = allDayEvents.filter(e => {
+      const evStart = e.start.slice(0, 10);
+      const evEnd   = e.end.slice(0, 10);
+      return evStart < weekEnd && evEnd > weekStart;
+    });
+
+    // Sort by start date, then by duration descending (longer events on top)
+    const sorted = [...relevant].sort((a, b) => {
+      const startDiff = a.start.slice(0, 10).localeCompare(b.start.slice(0, 10));
+      if (startDiff !== 0) return startDiff;
+      // longer events first
+      return (b.end.slice(0, 10) > b.start.slice(0, 10) ? 1 : 0) -
+             (a.end.slice(0, 10) > a.start.slice(0, 10) ? 1 : 0);
+    });
+
+    // Greedy row assignment: each row is an array of [colStart, colEnd] spans already occupied
+    const rows = []; // rows[rowIdx] = array of {colStart, colEnd}
+    const eventRows = []; // eventRows[i] = { ev, colStart, colEnd, row }
+
+    for (const ev of sorted) {
+      const evStart = ev.start.slice(0, 10);
+      const evEnd   = ev.end.slice(0, 10);
+
+      // Grid column indices (1-indexed, offset +2 for label column)
+      const startIdx = Math.max(dates.indexOf(dates.find(d => d >= evStart) ?? dates[0]), 0);
+      // colStart in grid terms (label = col 1, day[0] = col 2, day[1] = col 3, ...)
+      const colStart = startIdx + 2;
+      // endIdx: first date that is >= evEnd (exclusive boundary)
+      let endIdx = dates.findIndex(d => d >= evEnd);
+      if (endIdx === -1) endIdx = dates.length; // spans past the week end
+      const colEnd = Math.min(endIdx + 2, 9); // max grid col = 9 (after 7 day cols)
+
+      // Find the first row with no overlap at [colStart, colEnd)
+      let rowIdx = 0;
+      while (true) {
+        if (!rows[rowIdx]) { rows[rowIdx] = []; break; }
+        const conflict = rows[rowIdx].some(span => colStart < span.colEnd && colEnd > span.colStart);
+        if (!conflict) break;
+        rowIdx++;
+      }
+      rows[rowIdx].push({ colStart, colEnd });
+      eventRows.push({ ev, colStart, colEnd, row: rowIdx + 1 }); // CSS grid rows are 1-indexed
     }
+
+    const totalRows = rows.length || 1;
+
+    // Label spans all event rows
+    label.style.gridRow = `1 / span ${totalRows}`;
+
+    // Place event pills directly into the strip using grid positioning
+    for (const { ev, colStart, colEnd, row } of eventRows) {
+      const el = buildAllDayEl(ev, openEventModal);
+      el.style.gridColumn = `${colStart} / ${colEnd}`;
+      el.style.gridRow    = String(row);
+      el.style.margin     = '2px 2px';
+      strip.appendChild(el);
+    }
+
+    // Update strip min-height to accommodate all rows
+    strip.style.minHeight = `${totalRows * 24 + 8}px`;
   }
 
   root.appendChild(strip);
@@ -745,6 +813,8 @@ async function renderMonthCalMode(root, year, month, setMonth, switchToDay, open
     const numSpan = document.createElement('span');
     numSpan.className = 'gcal-cell__num' + (isToday ? ' gcal-cell__num--today' : '');
     numSpan.textContent = String(d.getDate());
+    // Clicking the date number navigates to day view
+    numSpan.addEventListener('click', (e) => { e.stopPropagation(); switchToDay(iso); });
     numRow.appendChild(numSpan);
     cell.appendChild(numRow);
 
@@ -775,7 +845,8 @@ async function renderMonthCalMode(root, year, month, setMonth, switchToDay, open
       cell.appendChild(more);
     }
 
-    cell.addEventListener('click', () => switchToDay(iso));
+    // Clicking the cell body opens create modal pre-filled with that date
+    cell.addEventListener('click', () => openEventModal({ _isNew: true, start: iso, end: addDays(iso, 1) }));
     grid.appendChild(cell);
   }
 

@@ -57,7 +57,8 @@ function toIsoDate(d) {
  * @returns {Promise<'saved'|'deleted'|'cancelled'>}
  */
 export function openCalendarEventModal(event, calendars) {
-  const isNew = !event;
+  // _isNew flag means: treat as new event but with pre-filled start/end
+  const isNew = !event || event._isNew;
   const primaryCal = calendars.find(c => c.primary)?.id || 'primary';
 
   // Default start = next full hour, end = +1h
@@ -69,11 +70,19 @@ export function openCalendarEventModal(event, calendars) {
   })();
   const defaultEnd = new Date(nowRounded.getTime() + 60 * 60_000);
 
-  const ev = event || {
+  // Detect whether the incoming start/end look like date-only (all-day) strings
+  const prefillIsAllDay = event?._isNew && event.start && !event.start.includes('T');
+
+  const ev = (event && !event._isNew) ? event : {
     summary: '', description: '', location: '',
-    start: nowRounded.toISOString(),
-    end:   defaultEnd.toISOString(),
-    isAllDay: false, recurrence: null,
+    start: event?.start
+      ? (event.start.includes('T') ? event.start : event.start + 'T00:00:00')
+      : nowRounded.toISOString(),
+    end: event?.end
+      ? (event.end.includes('T') ? event.end : event.end + 'T00:00:00')
+      : defaultEnd.toISOString(),
+    isAllDay: prefillIsAllDay,
+    recurrence: null,
     calendarId: primaryCal,
   };
 
@@ -103,7 +112,7 @@ export function openCalendarEventModal(event, calendars) {
     <div id="em-date-fields" style="display:none">
       <div class="modal__row">
         <label>Datum</label>
-        <input class="input" type="date" id="em-date" value="${ev.isAllDay ? ev.start : ''}">
+        <input class="input" type="date" id="em-date" value="${ev.isAllDay ? ev.start.slice(0, 10) : ''}">
       </div>
     </div>
     <div class="modal__row">

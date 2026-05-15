@@ -47,21 +47,37 @@
   min-height: 28px;
 }
 .cal-allday--day  { grid-template-columns: 52px 1fr; }
-.cal-allday--week { grid-template-columns: 52px repeat(7, 1fr); }
+/* Week strip: label col + 7 equal day cols matching the timeline grid */
+.cal-allday--week {
+  grid-template-columns: 52px repeat(7, 1fr);
+  /* rows grow automatically as events are placed */
+  grid-auto-rows: 24px;
+  padding-bottom: 4px;
+}
 .cal-allday__label {
   padding: 4px 6px; font-size: 9px;
   color: var(--text-dimmed); text-align: right;
   user-select: none;
   overflow: hidden; white-space: nowrap;
   align-self: flex-start; padding-top: 6px;
+  /* In week mode grid-row is set dynamically to span all event rows */
 }
+/* Day-mode only: single flex column after the label */
 .cal-allday__col { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 2px; }
 .cal-allday-event {
   font-size: 11px; padding: 2px 6px; border-radius: 3px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   color: #fff; cursor: pointer; max-width: 100%;
+  /* In week mode, margin/grid-column/grid-row are set per-element in JS */
 }
 .cal-allday-event:hover { filter: brightness(1.2); }
+
+/* Click-to-create cursor hint on empty timeline background */
+.cal-col { cursor: cell; }
+.cal-event { cursor: pointer; }
+/* Restore pointer on event children so cursor: cell doesn't bleed */
+.cal-col__hour,
+.cal-col__hour--half { cursor: cell; }
 
 /* ── Scrollable timeline ─────────────────────────────────────────────────────── */
 .cal-scroll { flex: 1; overflow-y: auto; position: relative; }
