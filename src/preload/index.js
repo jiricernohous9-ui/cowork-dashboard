@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   system: {
     firstRun: () => invoke('system:firstRun'),
+    openPath: (p) => invoke('system:openPath', p),
   },
   store: {
     getAllTasks:     ()                           => invoke('store:getAllTasks'),
@@ -55,6 +56,7 @@ contextBridge.exposeInMainWorld('api', {
     createNote:  (options)       => invoke('store:createNote', options),
     updateNote:  (id, changes)   => invoke('store:updateNote', id, changes),
     removeNote:  (id)            => invoke('store:removeNote', id),
+    migrateJson: () => invoke('store:migrateJson'),
   },
   onStoreChanged:  (callback) => ipcRenderer.on('store:changed', callback),
   offStoreChanged: (callback) => ipcRenderer.removeListener('store:changed', callback),

@@ -1,6 +1,30 @@
-import { ipcMain } from 'electron';
+import { ipcMain, shell } from 'electron';
 import path from 'node:path';
+import os from 'node:os';
+import fs from 'node:fs/promises';
 import * as calendar from './services/calendar.js';
+import matter from 'gray-matter';
+import { buildFileMap, writeFiles } from '../migration/json-to-markdown.js';
+
+async function _loadJsonArray(filePath) {
+  try {
+    const raw = await fs.readFile(filePath, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+async function _loadNoteFiles(notesDir) {
+  try {
+    const entries = await fs.readdir(notesDir);
+    return await Promise.all(
+      entries.filter(e => e.endsWith('.md')).map(async (name) => {
+        const raw = await fs.readFile(path.join(notesDir, name), 'utf8');
+        return matter(raw);
+      })
+    );
+  } catch { return []; }
+}
 
 export function registerIpc({ reminders, deadliny, notes, config, store }) {
   ipcMain.handle('reminders:list',   () => reminders.list());
@@ -55,5 +79,22 @@ export function registerIpc({ reminders, deadliny, notes, config, store }) {
     ipcMain.handle('store:createNote',  (_e, options)       => store.createNote(options));
     ipcMain.handle('store:updateNote',  (_e, id, changes)   => store.updateNote(id, changes));
     ipcMain.handle('store:removeNote',  (_e, id)            => store.removeNote(id));
+
+    ipcMain.handle('store:migrateJson', async () => {
+      const dataDir = path.join(os.homedir(), '.config', 'cowork-dashboard');
+      const reminders = await _loadJsonArray(path.join(dataDir, 'reminders.json'));
+      const deadlines  = await _loadJsonArray(path.join(dataDir, 'deadliny.json'));
+      const notes      = await _loadNoteFiles(path.join(dataDir, 'notes'));
+      const fileMap      = buildFileMap(reminders, deadlines, notes);
+      const filesWritten = await writeFiles(store.vaultDir, fileMap);
+      return {
+        filesWritten,
+        remindersCount: reminders.length,
+        deadlinesCount:  deadlines.length,
+        notesCount:      notes.length,
+      };
+    });
   }
+
+  ipcMain.handle('system:openPath', (_e, p) => shell.openPath(p));
 }
