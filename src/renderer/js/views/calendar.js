@@ -500,7 +500,66 @@ function attachDragHandlers(root, state) {
     }
   });
 
-  // ── Resize (drag bottom handle) — added in Task 10 ──────────────────────────
+  // ── Resize (drag bottom handle) ───────────────────────────────────────────
+  let resizing = null; // { el, ev, col }
+
+  for (const eventEl of root.querySelectorAll('.cal-event')) {
+    const handle = eventEl.querySelector('[data-resize]');
+    if (!handle) continue;
+
+    handle.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // don't trigger move drag
+
+      const evId  = eventEl.dataset.eventId;
+      const calId = eventEl.dataset.calId;
+      const ev    = state.calendarEvents.find(x => x.id === evId && x.calendarId === calId);
+      if (!ev || ev.isAllDay) return;
+
+      const col = eventEl.closest('.cal-col');
+      resizing = { el: eventEl, ev, col };
+      eventEl.style.opacity = '0.7';
+    });
+  }
+
+  document.addEventListener('mousemove', (e) => {
+    if (!resizing) return;
+    const { el, ev, col } = resizing;
+    const startMins = parseInt(el.dataset.startMin, 10);
+    const rawEnd    = clientYToMins(col, e.clientY);
+    const snapEnd   = Math.max(startMins + SNAP_MINS, Math.round(rawEnd / SNAP_MINS) * SNAP_MINS);
+
+    const newHeight = Math.max((snapEnd - startMins) * PX_PER_MIN, MIN_EVENT_H);
+    el.style.height = `${newHeight}px`;
+
+    const timeEl = el.querySelector('.cal-event__time');
+    if (timeEl) timeEl.textContent = `${fmtTime(ev.start)} – ${minsToTimeStr(snapEnd)}`;
+
+    resizing._snapEnd = snapEnd;
+  });
+
+  document.addEventListener('mouseup', async () => {
+    if (!resizing) return;
+    const { el, ev, _snapEnd: snapEnd } = resizing;
+    el.style.opacity = '';
+    resizing = null;
+
+    if (snapEnd == null) return;
+
+    const dateIso   = (ev.start || '').slice(0, 10);
+    const newEndISO = buildLocalISO(dateIso, snapEnd);
+
+    const idx = state.calendarEvents.findIndex(x => x.id === ev.id);
+    if (idx !== -1) state.calendarEvents[idx] = { ...state.calendarEvents[idx], end: newEndISO };
+
+    try {
+      await window.api.calendar.moveEvent(ev.calendarId, ev.id, ev.start, newEndISO, false);
+    } catch (err) {
+      if (idx !== -1) state.calendarEvents[idx] = ev;
+      const { toast } = await import('../components/toast.js');
+      toast('Chyba při změně délky: ' + err.message);
+    }
+  });
 }
 
 function buildLocalISO(dateIso, totalMins) {
