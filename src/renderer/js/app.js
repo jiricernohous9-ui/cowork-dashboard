@@ -5,7 +5,10 @@ import { renderReminders } from './views/reminders.js';
 import { renderDeadliny } from './views/deadliny.js';
 import { renderNotes } from './views/notes.js';
 import { renderDashboard } from './views/dashboard.js';
-import { renderCalendar } from './views/calendar.js';
+// Variant A — Google Calendar embedded as webview
+import { renderCalendarWebview as renderCalendar } from './views/calendar-webview.js';
+// Variant B — custom built calendar (switch the two lines above to revert)
+// import { renderCalendar } from './views/calendar.js';
 import { toast } from './components/toast.js';
 import { renderSettings } from './views/settings.js';
 import { renderSearch } from './views/search.js';

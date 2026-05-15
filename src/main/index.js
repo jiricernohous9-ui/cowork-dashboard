@@ -80,6 +80,7 @@ async function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'index.js'),
       contextIsolation: true, nodeIntegration: false,
+      webviewTag: true,   // required for <webview> (Google Calendar embed)
     },
   });
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
