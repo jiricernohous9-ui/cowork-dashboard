@@ -1,5 +1,5 @@
 import { navigate } from '../router.js';
-import { state, subscribe } from '../state.js';
+import { state, subscribe, getAreas } from '../state.js';
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c =>
@@ -73,73 +73,74 @@ export function renderSidebar() {
     const bottom = document.createElement('div');
     bottom.className = 'sidebar__bottom';
 
-    const areas = state.config?.areas || [];
+    // ── OBLASTI — single unified section, driven by GCal calendars ──────────
+    // Dot click → toggle calendar visibility in calendar view
+    // Row click → filter tasks by area in reminders view
+    const areas = getAreas();
     if (areas.length) {
       const label = document.createElement('div');
       label.className = 'sidebar__section-label';
       label.textContent = 'OBLASTI';
       bottom.appendChild(label);
 
-      for (const area of areas) {
-        const item = document.createElement('div');
-        item.className = 'sidebar__area-item';
-        const count = areaCount(area.key);
-        item.innerHTML = `
-          <span style="color:var(--text-secondary);font-size:13px">${area.label}</span>
-          <span class="sidebar__area-count">${count || ''}</span>
-        `;
-        bottom.appendChild(item);
-      }
-    }
-
-    // ── KALENDÁŘE section (calendar visibility toggles) ──────────────────────
-    if (state.calendarConnected && state.calendars && state.calendars.length) {
-      const calSectionLabel = document.createElement('div');
-      calSectionLabel.className = 'sidebar__section-label';
-      calSectionLabel.textContent = 'KALENDÁŘE';
-      bottom.appendChild(calSectionLabel);
-
       const hiddenIds = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
 
-      for (const cal of state.calendars) {
-        const isHidden = hiddenIds.includes(cal.id);
+      for (const area of areas) {
+        const isHidden = hiddenIds.includes(area.calendarId);
+        const count = areaCount(area.key);
+
         const item = document.createElement('div');
         item.className = 'sidebar__cal-item' + (isHidden ? ' is-hidden' : '');
-        item.title = cal.summary; // full name on hover
 
+        // Coloured dot — click toggles GCal calendar visibility
         const dot = document.createElement('span');
         dot.className = 'sidebar__cal-dot';
-        dot.style.background = cal.backgroundColor;
+        dot.style.background = area.color;
+        dot.title = isHidden ? 'Zobrazit v kalendáři' : 'Skrýt v kalendáři';
+        dot.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const hidden = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
+          const idx = hidden.indexOf(area.calendarId);
+          if (idx === -1) hidden.push(area.calendarId);
+          else hidden.splice(idx, 1);
+          localStorage.setItem('cal-hidden-ids', JSON.stringify(hidden));
+          const visible = (state.calendars || []).map(c => c.id).filter(id => !hidden.includes(id));
+          window.api?.calendar?.saveVisibility(visible).catch(() => {});
+          item.classList.toggle('is-hidden', hidden.includes(area.calendarId));
+        });
 
+        // Area name — truncated, full name in tooltip
         const nameSpan = document.createElement('span');
         nameSpan.className = 'sidebar__cal-name';
-        nameSpan.textContent = calDisplayName(cal.summary);
+        nameSpan.textContent = calDisplayName(area.label);
+        nameSpan.title = area.label;
+
+        // Task count badge
+        const countSpan = document.createElement('span');
+        countSpan.className = 'sidebar__area-count';
+        if (count) countSpan.textContent = count;
 
         item.appendChild(dot);
         item.appendChild(nameSpan);
+        item.appendChild(countSpan);
 
+        // Row click → navigate to reminders filtered by this area
         item.addEventListener('click', () => {
-          const hidden = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
-          const idx = hidden.indexOf(cal.id);
-          if (idx === -1) hidden.push(cal.id);
-          else hidden.splice(idx, 1);
-          localStorage.setItem('cal-hidden-ids', JSON.stringify(hidden));
-          const visible = state.calendars.map(c => c.id).filter(id => !hidden.includes(id));
-          window.api?.calendar?.saveVisibility(visible).catch(() => {});
-          item.classList.toggle('is-hidden', hidden.includes(cal.id));
+          state.filters = { ...state.filters, area: area.key };
+          navigate('reminders');
         });
 
         bottom.appendChild(item);
       }
-    } else if (state.calendarConnected !== null && !state.calendarConnected) {
-      // Show small "connect" hint only when not connected and status is known
-      const calEl = document.createElement('div');
-      calEl.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:11px;color:var(--text-muted)';
+    } else if (!state.calendarConnected) {
+      // GCal not connected — show hint
+      const hint = document.createElement('div');
+      hint.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:11px;color:var(--text-muted)';
       const dot = document.createElement('span');
       dot.style.cssText = 'width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:var(--urgency-yellow)';
-      calEl.appendChild(dot);
-      calEl.appendChild(document.createTextNode('Google Calendar'));
-      bottom.appendChild(calEl);
+      hint.appendChild(dot);
+      hint.appendChild(document.createTextNode('Připoj Google Calendar'));
+      bottom.appendChild(hint);
     }
 
     // Thin separator before archive/settings
