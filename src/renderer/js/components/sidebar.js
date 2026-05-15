@@ -4,6 +4,7 @@ import { state, subscribe } from '../state.js';
 const TABS = [
   { key: 'dashboard', label: 'Dashboard', icon: '📊' },
   { key: 'daily',     label: 'Denní',     icon: '🗓' },
+  { key: 'search',    label: 'Hledat',    icon: '🔍' },
   { key: 'reminders', label: 'Reminders', icon: '📋' },
   { key: 'deadliny',  label: 'Deadliny',  icon: '📅' },
   { key: 'notes',     label: 'Poznámky',  icon: '📝' },
