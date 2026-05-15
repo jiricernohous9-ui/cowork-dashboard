@@ -251,10 +251,7 @@ async function renderDayMode(root, currentIso, setDate, openEventModal) {
   header.appendChild(nextBtn);
   root.appendChild(header);
 
-  // Calendar visibility chips
-  renderCalChips(root, state);
-
-  // All-day events strip
+  // All-day events strip (no chip strip — calendars are toggled in the sidebar)
   const allDay = state.calendarEvents.filter(e =>
     e.isAllDay && e.start <= currentIso && (e.end > currentIso || e.end === currentIso));
   renderAllDayStrip(root, allDay, 'day', [currentIso], openEventModal);
@@ -618,8 +615,6 @@ async function renderWeekMode(root, anchorIso, setAnchor, openEventModal) {
   header.appendChild(nextBtn);
   root.appendChild(header);
 
-  renderCalChips(root, state);
-
   // All-day strip (7 columns)
   const allDayEvts = state.calendarEvents.filter(e => e.isAllDay);
   renderAllDayStrip(root, allDayEvts, 'week', dates, openEventModal);
@@ -704,8 +699,6 @@ async function renderMonthCalMode(root, year, month, setMonth, switchToDay, open
   }
   header.appendChild(nextBtn);
   root.appendChild(header);
-
-  renderCalChips(root, state);
 
   // Day-of-week header row
   const dayHdr = document.createElement('div');

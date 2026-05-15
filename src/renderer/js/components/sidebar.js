@@ -1,6 +1,19 @@
 import { navigate } from '../router.js';
 import { state, subscribe } from '../state.js';
 
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+/** Shorten calendar display name: strip email domain, trim long strings */
+function calDisplayName(summary) {
+  let name = summary;
+  if (name.includes('@')) name = name.split('@')[0]; // strip @domain.com
+  if (name.length > 18) name = name.slice(0, 17) + '…';
+  return name;
+}
+
 const TABS = [
   { key: 'dashboard', label: 'Dashboard', icon: '📊' },
   { key: 'calendar',  label: 'Kalendář',  icon: '🗓' },
@@ -79,11 +92,51 @@ export function renderSidebar() {
       }
     }
 
-    if (state.calendarConnected !== null) {
+    // ── KALENDÁŘE section (calendar visibility toggles) ──────────────────────
+    if (state.calendarConnected && state.calendars && state.calendars.length) {
+      const calSectionLabel = document.createElement('div');
+      calSectionLabel.className = 'sidebar__section-label';
+      calSectionLabel.textContent = 'KALENDÁŘE';
+      bottom.appendChild(calSectionLabel);
+
+      const hiddenIds = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
+
+      for (const cal of state.calendars) {
+        const isHidden = hiddenIds.includes(cal.id);
+        const item = document.createElement('div');
+        item.className = 'sidebar__cal-item' + (isHidden ? ' is-hidden' : '');
+        item.title = cal.summary; // full name on hover
+
+        const dot = document.createElement('span');
+        dot.className = 'sidebar__cal-dot';
+        dot.style.background = cal.backgroundColor;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'sidebar__cal-name';
+        nameSpan.textContent = calDisplayName(cal.summary);
+
+        item.appendChild(dot);
+        item.appendChild(nameSpan);
+
+        item.addEventListener('click', () => {
+          const hidden = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
+          const idx = hidden.indexOf(cal.id);
+          if (idx === -1) hidden.push(cal.id);
+          else hidden.splice(idx, 1);
+          localStorage.setItem('cal-hidden-ids', JSON.stringify(hidden));
+          const visible = state.calendars.map(c => c.id).filter(id => !hidden.includes(id));
+          window.api?.calendar?.saveVisibility(visible).catch(() => {});
+          item.classList.toggle('is-hidden', hidden.includes(cal.id));
+        });
+
+        bottom.appendChild(item);
+      }
+    } else if (state.calendarConnected !== null && !state.calendarConnected) {
+      // Show small "connect" hint only when not connected and status is known
       const calEl = document.createElement('div');
       calEl.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:11px;color:var(--text-muted)';
       const dot = document.createElement('span');
-      dot.style.cssText = `width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:${state.calendarConnected ? 'var(--urgency-green)' : 'var(--urgency-yellow)'}`;
+      dot.style.cssText = 'width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:var(--urgency-yellow)';
       calEl.appendChild(dot);
       calEl.appendChild(document.createTextNode('Google Calendar'));
       bottom.appendChild(calEl);
