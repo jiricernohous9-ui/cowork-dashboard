@@ -3,7 +3,8 @@ import { detectArea } from '../../src/main/services/area-detection.js';
 import { DEFAULT_CONFIG } from '../../src/main/services/config-defaults.js';
 
 const KEYWORDS = DEFAULT_CONFIG.areaKeywords;
-const AREAS = DEFAULT_CONFIG.areas.map(a => a.key);
+// areas are now driven by GCal at runtime; derive valid area keys from areaKeywords
+const AREAS = Object.keys(DEFAULT_CONFIG.areaKeywords);
 
 describe('detectArea', () => {
   it('returns null for empty content', () => {

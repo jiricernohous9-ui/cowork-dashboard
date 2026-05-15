@@ -1,4 +1,4 @@
-import { state, refreshAll } from '../state.js';
+import { state, refreshAll, getAreas } from '../state.js';
 import { navigate } from '../router.js';
 import { toast } from '../components/toast.js';
 
@@ -9,7 +9,7 @@ function escapeHtml(s) {
 function detectAreaFromTitle(title, config) {
   if (!title || !config) return null;
   const lower = title.toLowerCase();
-  const validAreas = (config.areas || []).map(a => a.key);
+  const validAreas = getAreas().map(a => a.key);
   const keywords = config.areaKeywords || {};
 
   // #hashtag → area key match
@@ -107,7 +107,7 @@ function areaSummary(area) {
 
 export async function renderDashboard(root) {
   const { config, todayIso } = state;
-  const areas = config.areas;
+  const areas = getAreas();
   const urgent = urgentItems();
   const top = top3();
 
@@ -148,7 +148,7 @@ export async function renderDashboard(root) {
       const row = document.createElement('div');
       row.style.cssText = `padding:13px 16px;${i < top.length - 1 ? 'border-bottom:1px solid var(--border-item);' : ''}display:flex;align-items:center;gap:12px`;
       row.innerHTML = `
-        ${days !== null ? `<span class="badge ${urgencyBadgeClass(days)}" style="flex-shrink:0">${days === 0 ? 'dnes' : days === 1 ? 'zítra' : escapeHtml(r.deadline)}</span>` : ''}
+        ${days !== null ? `<span class="badge ${urgencyBadgeClass(days)}" style="flex-shrink:0">${days === 0 ? 'dnes' : days === 1 ? 'zítra' : (() => { const [y,m,d] = r.deadline.split('-'); return `${d}/${m}/${y}`; })()}</span>` : ''}
         <div>
           <div style="color:var(--text-primary);font-size:14px;font-weight:500">${escapeHtml(r.title)}</div>
           ${r.area ? `<div style="color:var(--text-dimmed);font-size:12px;margin-top:1px">${escapeHtml(areas.find(a => a.key === r.area)?.label || '')}</div>` : ''}

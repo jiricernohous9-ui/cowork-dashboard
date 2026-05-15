@@ -1,4 +1,4 @@
-import { state, refreshAll } from '../state.js';
+import { state, refreshAll, getAreas } from '../state.js';
 import { openModal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 
@@ -143,13 +143,14 @@ function openDeadlineModal(deadline, areas) {
             // Sync to GCal if date set
             if (data.date) {
               try {
-                const area = state.config.areas.find(a => a.key === data.area);
+                const area = getAreas().find(a => a.key === data.area);
                 const gcalId = await window.api.calendar.createDeadlineEvent({
                   id,
                   title: data.title,
                   date: data.date,
                   priority: data.priority,
                   areaLabel: area?.label || '',
+                  calendarId: area?.calendarId || 'primary',
                 });
                 if (gcalId) await window.api.store.updateTask(id, { gcalEventId: gcalId });
               } catch { /* GCal sync failure is non-fatal */ }
@@ -159,13 +160,14 @@ function openDeadlineModal(deadline, areas) {
             // Sync to GCal if date set
             if (created.date) {
               try {
-                const area = state.config.areas.find(a => a.key === created.area);
+                const area = getAreas().find(a => a.key === created.area);
                 const gcalId = await window.api.calendar.createDeadlineEvent({
                   id: created.id,
                   title: created.title,
                   date: created.date,
                   priority: created.priority,
                   areaLabel: area?.label || '',
+                  calendarId: area?.calendarId || 'primary',
                 });
                 if (gcalId) await window.api.deadliny.update(created.id, { gcalEventId: gcalId });
               } catch { /* GCal sync failure is non-fatal */ }
@@ -187,13 +189,14 @@ function openDeadlineModal(deadline, areas) {
                 await window.api.store.updateTask(d.id, { gcalEventId: null });
               }
               if (data.date) {
-                const area = state.config.areas.find(a => a.key === data.area);
+                const area = getAreas().find(a => a.key === data.area);
                 const gcalId = await window.api.calendar.createDeadlineEvent({
                   id: d.id,
                   title: data.title,
                   date: data.date,
                   priority: data.priority,
                   areaLabel: area?.label || '',
+                  calendarId: area?.calendarId || 'primary',
                 });
                 if (gcalId) await window.api.store.updateTask(d.id, { gcalEventId: gcalId });
               }
@@ -207,13 +210,14 @@ function openDeadlineModal(deadline, areas) {
                 await window.api.deadliny.update(d.id, { gcalEventId: null });
               }
               if (data.date) {
-                const area = state.config.areas.find(a => a.key === data.area);
+                const area = getAreas().find(a => a.key === data.area);
                 const gcalId = await window.api.calendar.createDeadlineEvent({
                   id: d.id,
                   title: data.title,
                   date: data.date,
                   priority: data.priority,
                   areaLabel: area?.label || '',
+                  calendarId: area?.calendarId || 'primary',
                 });
                 if (gcalId) await window.api.deadliny.update(d.id, { gcalEventId: gcalId });
               }
@@ -337,7 +341,7 @@ async function renderGcalStatus(container, gcalEvents, root) {
 
 export async function renderDeadliny(root) {
   const { deadliny, storeTasks, config, todayIso } = state;
-  const areas = config.areas;
+  const areas = getAreas();
 
   // Prefer store-backed deadlines (tasks with a deadline field) when available.
   // Fall back to JSON deadlines if the store has no tasks yet.

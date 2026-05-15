@@ -279,9 +279,9 @@ export async function upcomingEvents(days = 30) {
   } catch { return []; }
 }
 
-export async function createDeadlineEvent({ id, title, date, area, priority = 'normal', areaLabel = '' }) {
+export async function createDeadlineEvent({ id, title, date, area, priority = 'normal', areaLabel = '', calendarId = 'primary' }) {
   try {
-    return await createEvent('primary', {
+    return await createEvent(calendarId, {
       summary: areaLabel ? `${areaLabel} ${title}` : title,
       start: date,
       end:   new Date(new Date(date).getTime() + 86_400_000).toISOString().slice(0, 10),

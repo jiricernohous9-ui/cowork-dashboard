@@ -52,6 +52,25 @@ export async function refreshCalendar() {
   } catch { /* not connected */ }
 }
 
+// ── Area helpers — GCal calendars as the single source of areas ───────────────
+
+// Convert a GCal calendar to a dashboard area object.
+// Key: diacritics stripped so "ČVUT" → "CVUT", "Osobní" → "Osobni"
+// This keeps backward compat with existing markdown #tags in the vault.
+export function calendarToArea(cal) {
+  const key = cal.summary
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')   // strip diacritics
+    .replace(/[^A-Za-z0-9_\-]/g, ''); // strip remaining special chars
+  return { key, label: cal.summary, color: cal.backgroundColor, calendarId: cal.id };
+}
+
+// Returns areas derived from the current GCal calendar list.
+// Falls back to an empty array if not connected.
+export function getAreas() {
+  return (state.calendars || []).map(calendarToArea);
+}
+
 // Listen for external vault changes and auto-refresh
 // Note: refreshAll() already calls notify() — no extra call needed here.
 if (window.api.onStoreChanged) {

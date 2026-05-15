@@ -1,4 +1,4 @@
-import { state, refreshAll } from '../state.js';
+import { state, refreshAll, getAreas } from '../state.js';
 import { openModal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 
@@ -106,7 +106,7 @@ export function renderNotes(root) {
   const { config, storeEnabled, storeNotes } = state;
   // Use vault-backed notes when store is active; fall back to JSON notes
   const notes    = storeEnabled ? storeNotes : state.notes;
-  const areas    = config.areas;
+  const areas    = getAreas();
   const filtered = filterNotes(notes, searchQuery);
 
   root.innerHTML = `

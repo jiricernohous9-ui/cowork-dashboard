@@ -20,8 +20,8 @@ afterEach(async () => {
 describe('Config', () => {
   it('returns defaults when no file exists', async () => {
     const cfg = await config.load();
-    expect(cfg.areas).toBeInstanceOf(Array);
-    expect(cfg.areas.length).toBeGreaterThan(0);
+    // areas are now driven by GCal calendars at runtime — not stored in config
+    expect(cfg.areas).toBeUndefined();
     expect(cfg.urgencyThresholds).toEqual({ red: 1, yellow: 7, green: 30 });
     expect(cfg.calendar.enabled).toBe(false);
     expect(cfg.areaKeywords.RWTH).toContain('massivbau');
@@ -40,12 +40,12 @@ describe('Config', () => {
     expect(reloaded.calendar.enabled).toBe(true);
   });
 
-  it('areas have key, label, color', async () => {
+  it('areaKeywords has entries for each expected area', async () => {
     const cfg = await config.load();
-    for (const area of cfg.areas) {
-      expect(area).toHaveProperty('key');
-      expect(area).toHaveProperty('label');
-      expect(area).toHaveProperty('color');
-    }
+    // areas are now driven by GCal calendars; areaKeywords drives auto-detection
+    expect(cfg.areaKeywords).toHaveProperty('RWTH');
+    expect(cfg.areaKeywords).toHaveProperty('CVUT');
+    expect(cfg.areaKeywords).toHaveProperty('Invest');
+    expect(cfg.areaKeywords).toHaveProperty('Tutoring');
   });
 });

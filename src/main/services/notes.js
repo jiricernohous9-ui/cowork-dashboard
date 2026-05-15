@@ -38,7 +38,8 @@ export class Notes {
 
   _detectArea(body) {
     const keywords = this.config.areaKeywords;
-    const validAreas = this.config.areas.map(a => a.key);
+    // Derive valid area keys from areaKeywords — areas are driven by GCal at runtime
+    const validAreas = Object.keys(keywords || {});
     return detectArea(body, keywords, validAreas);
   }
 
@@ -97,7 +98,8 @@ export class Notes {
   async groupByArea() {
     const all = await this.list();
     const grouped = { _none: [] };
-    for (const area of this.config.areas) grouped[area.key] = [];
+    // Derive area keys from areaKeywords — areas are driven by GCal at runtime
+    for (const key of Object.keys(this.config.areaKeywords || {})) grouped[key] = [];
     for (const note of all) {
       const key = note.area && grouped[note.area] ? note.area : '_none';
       grouped[key].push(note);
