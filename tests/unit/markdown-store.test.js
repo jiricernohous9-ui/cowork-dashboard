@@ -1,0 +1,334 @@
+/**
+ * markdown-store.test.js
+ * Phase 3 — TDD tests for MarkdownStore.
+ *
+ * Uses real filesystem (tmpdir) + in-memory SQLite (:memory:).
+ * Does NOT rely on real vault files or chokidar internals.
+ */
+
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import { MarkdownStore } from '../../src/main/markdown/markdown-store.js';
+
+// ---------------------------------------------------------------------------
+// Fixture markdown content
+// ---------------------------------------------------------------------------
+
+const RWTH_MD = `---
+type: project
+area: RWTH
+---
+
+# RWTH
+
+## Open tasks
+
+- [ ] Odevzdat diplomku >2026-09-15 #RWTH ⚡urgent <!-- id:task-rwth-001 -->
+
+- [/] Zkouška Statika II >2026-07-10 #RWTH 🔥high <!-- id:task-rwth-002 -->
+
+- [x] Hotová věc #RWTH <!-- id:task-rwth-003 -->
+`;
+
+const INBOX_MD = `---
+type: inbox
+---
+
+# Inbox
+
+## Tasks
+
+- [ ] Podat daňové přiznání >2026-07-01 ⚡urgent <!-- id:task-inbox-001 -->
+
+- [ ] Zaregistrovat se na letní školu <!-- id:task-inbox-002 -->
+  - 📝 Deadline přihlášky je konec června
+
+- [ ] Zavolat účetní #Invest <!-- id:task-inbox-003 -->
+
+## Notes
+`;
+
+const DAILY_MD = `---
+type: daily
+date: 2026-05-22
+---
+
+# 2026-05-22
+
+## Tasks
+
+- [ ] Ranní rutina <!-- id:task-daily-001 -->
+`;
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Create a temp vault directory with fixture files, return { tmpDir }.
+ */
+async function createTmpVault() {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'cowork-test-'));
+  await fs.mkdir(path.join(tmpDir, 'projects'), { recursive: true });
+  await fs.mkdir(path.join(tmpDir, 'daily'), { recursive: true });
+  await fs.mkdir(path.join(tmpDir, '.cowork-os'), { recursive: true });
+
+  await fs.writeFile(path.join(tmpDir, 'projects', 'RWTH.md'), RWTH_MD, 'utf8');
+  await fs.writeFile(path.join(tmpDir, 'inbox.md'), INBOX_MD, 'utf8');
+  await fs.writeFile(path.join(tmpDir, 'daily', '2026-05-22.md'), DAILY_MD, 'utf8');
+
+  return tmpDir;
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe('MarkdownStore — load', () => {
+  let tmpDir;
+  let store;
+
+  beforeEach(async () => {
+    tmpDir = await createTmpVault();
+    store = new MarkdownStore(tmpDir, { sqliteDbPath: ':memory:' });
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('getAllTasks() returns tasks from all files', () => {
+    const tasks = store.getAllTasks();
+    const ids = tasks.map(t => t.id);
+    expect(ids).toContain('task-rwth-001');
+    expect(ids).toContain('task-inbox-001');
+    expect(ids).toContain('task-daily-001');
+    // Total: 3 RWTH + 3 inbox + 1 daily = 7
+    expect(tasks.length).toBe(7);
+  });
+
+  it('getDeadlines() returns only tasks with deadline set', () => {
+    const deadlines = store.getDeadlines();
+    // task-rwth-001: >2026-09-15, task-rwth-002: >2026-07-10, task-inbox-001: >2026-07-01
+    const ids = deadlines.map(t => t.id);
+    expect(ids).toContain('task-rwth-001');
+    expect(ids).toContain('task-rwth-002');
+    expect(ids).toContain('task-inbox-001');
+    // task-rwth-003, task-inbox-002, task-inbox-003, task-daily-001 have no deadline
+    expect(deadlines.every(t => t.deadline !== null)).toBe(true);
+  });
+
+  it('getTasksByArea("RWTH") returns only RWTH tasks', () => {
+    const tasks = store.getTasksByArea('RWTH');
+    expect(tasks.length).toBe(3);
+    expect(tasks.every(t => t.area === 'RWTH')).toBe(true);
+  });
+
+  it('getTasksByArea(null) returns tasks with no area', () => {
+    const tasks = store.getTasksByArea(null);
+    // task-inbox-001 (no area), task-inbox-002 (no area), task-daily-001 (no area)
+    const ids = tasks.map(t => t.id);
+    expect(ids).toContain('task-inbox-001');
+    expect(ids).toContain('task-inbox-002');
+    expect(ids).toContain('task-daily-001');
+    expect(tasks.every(t => t.area === null)).toBe(true);
+  });
+
+  it('getDailyNote("2026-05-22") returns ParsedFile for that date', () => {
+    const note = store.getDailyNote('2026-05-22');
+    expect(note).not.toBeNull();
+    expect(note.frontmatter.type).toBe('daily');
+    expect(note.tasks.length).toBeGreaterThan(0);
+  });
+
+  it('getDailyNote("2099-01-01") returns null if not exists', () => {
+    const note = store.getDailyNote('2099-01-01');
+    expect(note).toBeNull();
+  });
+
+  it('getProjectNote("RWTH") returns ParsedFile for projects/RWTH.md', () => {
+    const note = store.getProjectNote('RWTH');
+    expect(note).not.toBeNull();
+    expect(note.frontmatter.area).toBe('RWTH');
+  });
+
+  it('getProjectNote("NonExistent") returns null', () => {
+    const note = store.getProjectNote('NonExistent');
+    expect(note).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('MarkdownStore — mutations', () => {
+  let tmpDir;
+  let store;
+
+  beforeEach(async () => {
+    tmpDir = await createTmpVault();
+    store = new MarkdownStore(tmpDir, { sqliteDbPath: ':memory:' });
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('updateTask: status change writes correct checkbox to file', async () => {
+    await store.updateTask('task-rwth-001', { status: 'done' });
+    const text = await fs.readFile(path.join(tmpDir, 'projects', 'RWTH.md'), 'utf8');
+    expect(text).toMatch(/- \[x\].*task-rwth-001/);
+    // In-memory should also be updated
+    const tasks = store.getAllTasks();
+    const task = tasks.find(t => t.id === 'task-rwth-001');
+    expect(task.status).toBe('done');
+  });
+
+  it('updateTask: title change preserves other markers', async () => {
+    await store.updateTask('task-rwth-001', { title: 'Nový název práce' });
+    const text = await fs.readFile(path.join(tmpDir, 'projects', 'RWTH.md'), 'utf8');
+    // Title changed
+    expect(text).toContain('Nový název práce');
+    // Deadline preserved
+    expect(text).toContain('>2026-09-15');
+    // Area preserved
+    expect(text).toContain('#RWTH');
+    // Priority preserved
+    expect(text).toContain('⚡urgent');
+    // ID preserved
+    expect(text).toContain('id:task-rwth-001');
+  });
+
+  it('updateTask: unknown id does not throw, file unchanged', async () => {
+    const textBefore = await fs.readFile(path.join(tmpDir, 'projects', 'RWTH.md'), 'utf8');
+    await expect(store.updateTask('nonexistent-id', { status: 'done' })).resolves.not.toThrow();
+    const textAfter = await fs.readFile(path.join(tmpDir, 'projects', 'RWTH.md'), 'utf8');
+    expect(textAfter).toBe(textBefore);
+  });
+
+  it('removeTask: task line removed from file', async () => {
+    await store.removeTask('task-rwth-003');
+    const text = await fs.readFile(path.join(tmpDir, 'projects', 'RWTH.md'), 'utf8');
+    expect(text).not.toContain('task-rwth-003');
+    // Other tasks still present
+    expect(text).toContain('task-rwth-001');
+    // In-memory updated
+    const tasks = store.getAllTasks();
+    expect(tasks.find(t => t.id === 'task-rwth-003')).toBeUndefined();
+  });
+
+  it('addTask: task line appears in correct section', async () => {
+    const newTaskLine = '- [ ] Nový task <!-- id:task-rwth-new -->';
+    await store.addTask(path.join(tmpDir, 'projects', 'RWTH.md'), 'Open tasks', newTaskLine);
+    const text = await fs.readFile(path.join(tmpDir, 'projects', 'RWTH.md'), 'utf8');
+    expect(text).toContain('Nový task');
+    expect(text).toContain('task-rwth-new');
+    // Should appear in Open tasks section
+    const openTasksIdx = text.indexOf('## Open tasks');
+    const newTaskIdx = text.indexOf('task-rwth-new');
+    expect(newTaskIdx).toBeGreaterThan(openTasksIdx);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('MarkdownStore — search', () => {
+  let tmpDir;
+  let store;
+
+  beforeEach(async () => {
+    tmpDir = await createTmpVault();
+    store = new MarkdownStore(tmpDir, { sqliteDbPath: ':memory:' });
+    await store.load();
+  });
+
+  afterEach(async () => {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('searchTasks("diplomku") returns tasks containing "diplomku"', () => {
+    const results = store.searchTasks('diplomku');
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.some(t => t.id === 'task-rwth-001')).toBe(true);
+  });
+
+  it('searchTasks("") or empty query returns all tasks', () => {
+    const results = store.searchTasks('');
+    expect(results.length).toBe(store.getAllTasks().length);
+  });
+
+  it('searchTasks("nonexistent_xyz_abc") returns empty array', () => {
+    const results = store.searchTasks('nonexistent_xyz_abc');
+    expect(results).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+
+describe('MarkdownStore — file watcher', () => {
+  let tmpDir;
+  let store;
+
+  beforeEach(async () => {
+    tmpDir = await createTmpVault();
+    store = new MarkdownStore(tmpDir, { sqliteDbPath: ':memory:' });
+    await store.load();
+    // Give chokidar time to establish its watch after load()
+    await new Promise(r => setTimeout(r, 300));
+  }, 10000);
+
+  afterEach(async () => {
+    await store.close();
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('external file change triggers "changed" event', async () => {
+    const changedFiles = [];
+    store.on('changed', filePath => changedFiles.push(filePath));
+
+    // Write external change to file
+    const rwthPath = path.join(tmpDir, 'projects', 'RWTH.md');
+    const newContent = RWTH_MD + '\n- [ ] Externally added task <!-- id:task-ext-001 -->\n';
+    await fs.writeFile(rwthPath, newContent, 'utf8');
+
+    // Wait for chokidar to detect the change (up to 5 seconds)
+    await new Promise((resolve) => {
+      const interval = setInterval(() => {
+        if (changedFiles.length > 0) {
+          clearInterval(interval);
+          resolve();
+        }
+      }, 100);
+      setTimeout(() => { clearInterval(interval); resolve(); }, 5000);
+    });
+
+    expect(changedFiles.length).toBeGreaterThan(0);
+  }, 10000);
+
+  it('after "changed", getAllTasks() reflects updated file content', async () => {
+    const rwthPath = path.join(tmpDir, 'projects', 'RWTH.md');
+    const newContent = RWTH_MD + '\n- [ ] Externally added task <!-- id:task-ext-002 -->\n';
+
+    // Wait for changed event to fire and in-memory update to complete
+    await new Promise((resolve) => {
+      store.once('changed', async () => {
+        // Small buffer for async _loadFile to complete
+        await new Promise(r => setTimeout(r, 50));
+        resolve();
+      });
+      fs.writeFile(rwthPath, newContent, 'utf8');
+      // Fallback: resolve after 5s regardless
+      setTimeout(resolve, 5000);
+    });
+
+    const tasks = store.getAllTasks();
+    // Should now contain the externally added task
+    expect(tasks.some(t => t.id === 'task-ext-002')).toBe(true);
+  }, 10000);
+});
