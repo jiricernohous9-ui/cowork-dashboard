@@ -12,7 +12,6 @@
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { glob } from 'node:fs/promises';
 import chokidar from 'chokidar';
 import Database from 'better-sqlite3';
 
