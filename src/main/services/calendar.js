@@ -8,18 +8,12 @@ const CONFIG_DIR = path.join(os.homedir(), '.config', 'cowork-dashboard');
 const CREDENTIALS_FILE = path.join(CONFIG_DIR, 'credentials.json');
 const TOKEN_FILE = path.join(CONFIG_DIR, 'token.json');
 
-// Include write scope so we can create/delete deadline events
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar',
   'https://www.googleapis.com/auth/calendar.readonly',
 ];
 
-// GCal color IDs by priority
-const PRIORITY_COLORS = { urgent: '11', high: '5', normal: '8' };
-
-let cachedEvents = null;
-let cacheExpiry = 0;
-const CACHE_TTL_MS = 5 * 60_000;
+// ── Auth helpers ─────────────────────────────────────────────────────────────
 
 async function loadOAuth(redirectUri = null) {
   let creds;
@@ -40,14 +34,31 @@ async function loadOAuth(redirectUri = null) {
   }
 }
 
-// Opens system browser, starts local server to capture OAuth callback automatically.
+// Returns an authenticated OAuth2 client. Registers token auto-persist.
+async function getAuthClient() {
+  const { oAuth2, hasToken } = await loadOAuth();
+  if (!hasToken) throw new Error('NOT_CONNECTED');
+  // Persist refreshed tokens automatically (googleapis refreshes before expiry)
+  oAuth2.on('tokens', async (tokens) => {
+    try {
+      let existing = {};
+      try { existing = JSON.parse(await fs.readFile(TOKEN_FILE, 'utf8')); } catch { /* ok */ }
+      await fs.writeFile(TOKEN_FILE, JSON.stringify({ ...existing, ...tokens }, null, 2));
+    } catch (err) {
+      console.error('[calendar] token persist failed:', err.message);
+    }
+  });
+  return oAuth2;
+}
+
+// ── OAuth connect flow ────────────────────────────────────────────────────────
+
 export async function connectWithCallback() {
   const PORT = 3000;
   const REDIRECT = `http://localhost:${PORT}`;
 
   return new Promise(async (resolve, reject) => {
     const server = http.createServer(async (req, res) => {
-      // Ignore favicon etc.
       if (!req.url || (!req.url.startsWith('/?') && req.url !== '/')) {
         res.writeHead(204); res.end(); return;
       }
@@ -74,24 +85,18 @@ export async function connectWithCallback() {
     });
 
     server.on('error', reject);
-
     server.listen(PORT, '127.0.0.1', async () => {
       try {
         const { oAuth2 } = await loadOAuth(REDIRECT);
         const authUrl = oAuth2.generateAuthUrl({
-          access_type: 'offline',
-          scope: SCOPES,
-          prompt: 'consent',
+          access_type: 'offline', scope: SCOPES, prompt: 'consent',
         });
         const { shell } = await import('electron');
         shell.openExternal(authUrl);
       } catch (err) {
-        server.close();
-        reject(err);
+        server.close(); reject(err);
       }
     });
-
-    // Timeout after 5 minutes
     setTimeout(() => { server.close(); reject(new Error('Auth timeout')); }, 5 * 60_000);
   });
 }
@@ -117,106 +122,165 @@ export async function saveCode(code) {
   await fs.writeFile(TOKEN_FILE, JSON.stringify(tokens, null, 2));
 }
 
-export async function todayEvents() {
-  if (cachedEvents && Date.now() < cacheExpiry) return cachedEvents;
-  const { oAuth2, hasToken } = await loadOAuth();
-  if (!hasToken) return [];
-  const calendar = google.calendar({ version: 'v3', auth: oAuth2 });
-  const start = new Date(); start.setHours(0, 0, 0, 0);
-  const end = new Date(); end.setHours(23, 59, 59, 999);
-  const res = await calendar.events.list({
-    calendarId: 'primary',
-    timeMin: start.toISOString(),
-    timeMax: end.toISOString(),
-    singleEvents: true,
-    orderBy: 'startTime',
-  });
-  cachedEvents = (res.data.items || []).map(e => ({
-    id: e.id,
-    summary: e.summary || '(bez názvu)',
-    start: e.start?.dateTime || e.start?.date,
-    end: e.end?.dateTime || e.end?.date,
-  }));
-  cacheExpiry = Date.now() + CACHE_TTL_MS;
-  return cachedEvents;
-}
+// ── Calendar list ─────────────────────────────────────────────────────────────
 
-// Returns events for the next `days` days (for Deadlines view)
-export async function upcomingEvents(days = 30) {
-  let oAuth2, hasToken;
-  try {
-    ({ oAuth2, hasToken } = await loadOAuth());
-  } catch {
-    return [];
-  }
-  if (!hasToken) return [];
-  try {
-    const calendar = google.calendar({ version: 'v3', auth: oAuth2 });
-    const start = new Date(); start.setHours(0, 0, 0, 0);
-    const end = new Date(start); end.setDate(end.getDate() + days);
-    const res = await calendar.events.list({
-      calendarId: 'primary',
-      timeMin: start.toISOString(),
-      timeMax: end.toISOString(),
-      singleEvents: true,
-      orderBy: 'startTime',
-    });
-    return (res.data.items || []).map(e => ({
-      id: e.id,
-      summary: e.summary || '(bez názvu)',
-      start: e.start?.dateTime || e.start?.date,
-      isAllDay: !!e.start?.date && !e.start?.dateTime,
-      isOwned: !!e.extendedProperties?.private?.coworkDashboardId,
-    }));
-  } catch {
-    return [];
-  }
-}
-
-// Creates an all-day GCal event for a deadline. Returns the GCal event ID.
-// Returns null silently if not connected or no credentials.
-export async function createDeadlineEvent({ id, title, date, area, priority = 'normal', areaLabel = '' }) {
-  let oAuth2, hasToken;
-  try {
-    ({ oAuth2, hasToken } = await loadOAuth());
-  } catch {
-    return null; // NO_CREDENTIALS — silent
-  }
-  if (!hasToken) return null;
-
+export async function listCalendars() {
+  const oAuth2 = await getAuthClient();
   const cal = google.calendar({ version: 'v3', auth: oAuth2 });
-  const summary = areaLabel ? `${areaLabel} ${title}` : title;
-  try {
-    const res = await cal.events.insert({
-      calendarId: 'primary',
-      requestBody: {
-        summary,
-        start: { date },
-        end: { date: new Date(new Date(date).getTime() + 86_400_000).toISOString().slice(0, 10) },
-        colorId: PRIORITY_COLORS[priority] || '8',
-        extendedProperties: { private: { coworkDashboardId: id } },
-      },
-    });
-    return res.data.id;
-  } catch {
-    return null; // Silently fail (e.g. insufficient scope on old token)
-  }
+  const res = await cal.calendarList.list({ minAccessRole: 'reader' });
+  return (res.data.items || []).map(c => ({
+    id: c.id,
+    summary: c.summary || c.id,
+    backgroundColor: c.backgroundColor || '#4285F4',
+    foregroundColor: c.foregroundColor || '#ffffff',
+    primary: !!c.primary,
+    selected: c.selected !== false,
+  }));
 }
 
-// Deletes a GCal event created by this app. Silent on failure.
+// ── Event queries ─────────────────────────────────────────────────────────────
+
+// Fetch events from all (or specified) calendars in a time window.
+// Returns normalised event objects with calendarId attached.
+export async function getAllEvents(timeMin, timeMax, calendarIds = null) {
+  const oAuth2 = await getAuthClient();
+  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
+
+  let ids = calendarIds;
+  if (!ids) {
+    const listRes = await cal.calendarList.list({ minAccessRole: 'reader' });
+    ids = (listRes.data.items || [])
+      .filter(c => c.selected !== false)
+      .map(c => c.id);
+  }
+
+  const minISO = timeMin instanceof Date ? timeMin.toISOString() : timeMin;
+  const maxISO = timeMax instanceof Date ? timeMax.toISOString() : timeMax;
+
+  const results = await Promise.allSettled(
+    ids.map(calId =>
+      cal.events.list({
+        calendarId: calId,
+        timeMin: minISO,
+        timeMax: maxISO,
+        singleEvents: true,
+        orderBy: 'startTime',
+        maxResults: 2500,
+      }),
+    ),
+  );
+
+  const events = [];
+  for (let i = 0; i < ids.length; i++) {
+    const r = results[i];
+    if (r.status === 'rejected') continue;
+    for (const e of r.value.data.items || []) {
+      if (e.status === 'cancelled') continue;
+      events.push({
+        id: e.id,
+        calendarId: ids[i],
+        calendarColor: '#4285F4',  // overwritten by CalendarSync with real color
+        calendarName: '',
+        summary: e.summary || '(bez názvu)',
+        description: e.description || '',
+        location: e.location || '',
+        start: e.start?.dateTime || e.start?.date || '',
+        end:   e.end?.dateTime   || e.end?.date   || '',
+        isAllDay: !!e.start?.date && !e.start?.dateTime,
+        recurrence: e.recurrence || null,
+        recurringEventId: e.recurringEventId || null,
+        status: e.status || 'confirmed',
+        colorId: e.colorId || null,
+      });
+    }
+  }
+  return events;
+}
+
+// ── Event CRUD ────────────────────────────────────────────────────────────────
+
+export async function createEvent(calendarId, { summary, description, location, start, end, isAllDay, recurrence }) {
+  const oAuth2 = await getAuthClient();
+  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
+  const body = {
+    summary,
+    ...(description && { description }),
+    ...(location && { location }),
+    start: isAllDay ? { date: start } : { dateTime: start },
+    end:   isAllDay ? { date: end }   : { dateTime: end },
+    ...(recurrence?.length ? { recurrence } : {}),
+  };
+  const res = await cal.events.insert({ calendarId, requestBody: body });
+  return res.data.id;
+}
+
+export async function updateEvent(calendarId, eventId, patch) {
+  const oAuth2 = await getAuthClient();
+  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
+  const body = {};
+  if (patch.summary     !== undefined) body.summary     = patch.summary;
+  if (patch.description !== undefined) body.description = patch.description;
+  if (patch.location    !== undefined) body.location    = patch.location;
+  if (patch.recurrence  !== undefined) body.recurrence  = patch.recurrence;
+  if (patch.start !== undefined) body.start = patch.isAllDay ? { date: patch.start } : { dateTime: patch.start };
+  if (patch.end   !== undefined) body.end   = patch.isAllDay ? { date: patch.end }   : { dateTime: patch.end };
+  await cal.events.patch({ calendarId, eventId, requestBody: body });
+}
+
+export async function deleteEvent(calendarId, eventId) {
+  const oAuth2 = await getAuthClient();
+  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
+  await cal.events.delete({ calendarId, eventId });
+}
+
+// Optimised for drag & drop — updates only timing
+export async function moveEvent(calendarId, eventId, newStart, newEnd, isAllDay = false) {
+  const oAuth2 = await getAuthClient();
+  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
+  const body = {
+    start: isAllDay ? { date: newStart } : { dateTime: newStart },
+    end:   isAllDay ? { date: newEnd }   : { dateTime: newEnd },
+  };
+  await cal.events.patch({ calendarId, eventId, requestBody: body });
+}
+
+// ── Legacy helpers (keep for backward compat with deadliny view) ──────────────
+
+export async function todayEvents() {
+  try {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const end   = new Date(); end.setHours(23, 59, 59, 999);
+    return await getAllEvents(start, end);
+  } catch { return []; }
+}
+
+export async function upcomingEvents(days = 30) {
+  try {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const end   = new Date(start); end.setDate(end.getDate() + days);
+    const events = await getAllEvents(start, end);
+    return events.map(e => ({
+      id: e.id,
+      summary: e.summary,
+      start: e.start,
+      isAllDay: e.isAllDay,
+      isOwned: false,
+    }));
+  } catch { return []; }
+}
+
+export async function createDeadlineEvent({ id, title, date, area, priority = 'normal', areaLabel = '' }) {
+  try {
+    return await createEvent('primary', {
+      summary: areaLabel ? `${areaLabel} ${title}` : title,
+      start: date,
+      end:   new Date(new Date(date).getTime() + 86_400_000).toISOString().slice(0, 10),
+      isAllDay: true,
+    });
+  } catch { return null; }
+}
+
 export async function deleteDeadlineEvent(gcalEventId) {
   if (!gcalEventId) return;
-  let oAuth2, hasToken;
-  try {
-    ({ oAuth2, hasToken } = await loadOAuth());
-  } catch {
-    return;
-  }
-  if (!hasToken) return;
-  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
-  try {
-    await cal.events.delete({ calendarId: 'primary', eventId: gcalEventId });
-  } catch {
-    // Ignore 410 (already deleted) and other errors
-  }
+  try { await deleteEvent('primary', gcalEventId); } catch { /* ignore */ }
 }
