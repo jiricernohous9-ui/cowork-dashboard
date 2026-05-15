@@ -10,7 +10,8 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "build": "electron-builder",
-    "build:mac": "electron-builder --mac"
+    "build:mac": "electron-builder --mac",
+    "migrate": "node src/main/migration/json-to-markdown.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.44.0",
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "googleapis": "^171.4.0",
+    "gray-matter": "^4.0.3",
     "js-yaml": "^4.1.0",
     "marked": "^12.0.0",
     "sortablejs": "^1.15.0"
