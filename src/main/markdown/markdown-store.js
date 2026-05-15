@@ -43,8 +43,14 @@ export class MarkdownStore extends EventEmitter {
     /** @type {Set<string>} Paths currently being written by us — suppress watcher */
     this._writingPaths = new Set();
 
+    /** @type {Map<string, ReturnType<typeof setTimeout>>} Per-path write-suppression timers */
+    this._writingTimers = new Map();
+
     /** @type {Map<string, ReturnType<typeof setTimeout>>} Per-path debounce timers */
     this._debounceTimers = new Map();
+
+    /** @type {Map<string, Promise<void>>} Per-path write queues — serialize concurrent writes */
+    this._writeQueues = new Map();
 
     /** @type {import('chokidar').FSWatcher | null} */
     this._watcher = null;
@@ -61,6 +67,9 @@ export class MarkdownStore extends EventEmitter {
    * Load all .md files, build in-memory map, build SQLite index, start watcher.
    */
   async load() {
+    // Ensure the directory exists before opening SQLite
+    await fs.mkdir(path.dirname(this._sqliteDbPath), { recursive: true });
+
     // Open SQLite
     this._db = new Database(this._sqliteDbPath);
     this._initDb();
@@ -88,6 +97,10 @@ export class MarkdownStore extends EventEmitter {
       clearTimeout(timer);
     }
     this._debounceTimers.clear();
+
+    // Clear any pending write-suppression timers
+    for (const timer of this._writingTimers.values()) clearTimeout(timer);
+    this._writingTimers.clear();
 
     if (this._db) {
       this._db.close();
@@ -188,20 +201,22 @@ export class MarkdownStore extends EventEmitter {
     const { filePath, task } = this._findTask(taskId);
     if (!filePath || !task) return; // unknown id — no-op
 
-    let text = await fs.readFile(filePath, 'utf8');
+    return this._enqueueWrite(filePath, async () => {
+      let text = await fs.readFile(filePath, 'utf8');
 
-    // Apply changes in a stable order
-    if (changes.status !== undefined) {
-      text = updateTaskStatus(text, taskId, changes.status);
-    }
-    const fieldOrder = ['title', 'deadline', 'area', 'priority', 'gcalEventId', 'notes'];
-    for (const field of fieldOrder) {
-      if (changes[field] !== undefined) {
-        text = updateTaskField(text, taskId, field, changes[field]);
+      // Apply changes in a stable order
+      if (changes.status !== undefined) {
+        text = updateTaskStatus(text, taskId, changes.status);
       }
-    }
+      const fieldOrder = ['title', 'deadline', 'area', 'priority', 'gcalEventId', 'notes'];
+      for (const field of fieldOrder) {
+        if (changes[field] !== undefined) {
+          text = updateTaskField(text, taskId, field, changes[field]);
+        }
+      }
 
-    await this._writeFile(filePath, text);
+      await this._writeFile(filePath, text);
+    });
   }
 
   /**
@@ -212,14 +227,16 @@ export class MarkdownStore extends EventEmitter {
    * @param {string} taskLine   Full task line to insert
    */
   async addTask(filePath, section, taskLine) {
-    let text;
-    try {
-      text = await fs.readFile(filePath, 'utf8');
-    } catch {
-      text = '';
-    }
-    const updated = writerAddTask(text, section, taskLine);
-    await this._writeFile(filePath, updated);
+    return this._enqueueWrite(filePath, async () => {
+      let text;
+      try {
+        text = await fs.readFile(filePath, 'utf8');
+      } catch {
+        text = '';
+      }
+      const updated = writerAddTask(text, section, taskLine);
+      await this._writeFile(filePath, updated);
+    });
   }
 
   /**
@@ -230,9 +247,11 @@ export class MarkdownStore extends EventEmitter {
     const { filePath } = this._findTask(taskId);
     if (!filePath) return;
 
-    const text = await fs.readFile(filePath, 'utf8');
-    const updated = writerRemoveTask(text, taskId);
-    await this._writeFile(filePath, updated);
+    return this._enqueueWrite(filePath, async () => {
+      const text = await fs.readFile(filePath, 'utf8');
+      const updated = writerRemoveTask(text, taskId);
+      await this._writeFile(filePath, updated);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -256,6 +275,19 @@ export class MarkdownStore extends EventEmitter {
   }
 
   /**
+   * Serialize concurrent writes to the same file path.
+   * @param {string} filePath
+   * @param {() => Promise<void>} fn
+   */
+  _enqueueWrite(filePath, fn) {
+    const prev = this._writeQueues.get(filePath) ?? Promise.resolve();
+    const next = prev.then(fn);
+    // Don't let errors block the queue, but do propagate them to the caller
+    this._writeQueues.set(filePath, next.catch(() => {}));
+    return next;
+  }
+
+  /**
    * Write text to file, suppress the watcher for this path, then update
    * in-memory map and SQLite.
    * @param {string} absPath
@@ -267,7 +299,11 @@ export class MarkdownStore extends EventEmitter {
     try {
       await fs.writeFile(absPath, text, 'utf8');
     } finally {
-      setTimeout(() => this._writingPaths.delete(absPath), 500);
+      if (this._writingTimers.has(absPath)) clearTimeout(this._writingTimers.get(absPath));
+      this._writingTimers.set(absPath, setTimeout(() => {
+        this._writingPaths.delete(absPath);
+        this._writingTimers.delete(absPath);
+      }, 500));
     }
 
     // Update in-memory store and SQLite synchronously after write
@@ -300,6 +336,10 @@ export class MarkdownStore extends EventEmitter {
       this._files.delete(filePath);
       this._removeFromIndex(filePath);
       this.emit('changed', filePath);
+    });
+    this._watcher.on('error', err => {
+      // Propagate to caller — if no 'error' listener, EventEmitter throws and crashes
+      this.emit('error', err);
     });
   }
 
