@@ -107,6 +107,7 @@ export class CalendarSync extends EventEmitter {
       if (this._notifiedSet.has(key)) continue;
       const delay = notifyAt - now;
       if (delay > 0 && delay < 60 * 60_000) {   // only schedule if within next hour
+        this._notifiedSet.add(key);
         setTimeout(() => {
           try {
             new Notification({
@@ -114,7 +115,6 @@ export class CalendarSync extends EventEmitter {
               body:  `Za ${this._notifMinutes} minut`,
             }).show();
           } catch { /* Notification not available in some environments */ }
-          this._notifiedSet.add(key);
         }, delay);
       }
     }
