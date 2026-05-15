@@ -14,8 +14,8 @@ let state = null;
 // Czech locale constants
 // ---------------------------------------------------------------------------
 
-/** Czech day abbreviations, Sun-indexed (same as Date.getDay()) */
-const DAYS_CS = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
+/** Czech day abbreviations, Sun-indexed (same as Date.getDay()) — available for future consumers */
+export const DAYS_CS = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
 
 /** Czech full day names, Sun-indexed */
 const DAYS_FULL_CS = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
@@ -181,24 +181,41 @@ function offsetMonth(year, month, months) {
  * @param {string} currentStatus
  * @param {HTMLElement} rowEl - the .task-row element to update optimistically
  */
+/**
+ * Toggles a task's completion status with:
+ * - Re-entrancy guard (rapid double-click) via `data-pending`
+ * - Optimistic UI update with rollback on IPC failure
+ */
 async function toggleTask(taskId, currentStatus, rowEl) {
+  if (rowEl.dataset.pending === 'true') return; // guard rapid double-click
+  rowEl.dataset.pending = 'true';
+
   const newStatus = currentStatus === 'done' ? 'todo' : 'done';
   const checkEl = rowEl.querySelector('.task-row__check');
   const titleEl = rowEl.querySelector('.task-row__title');
-  if (checkEl) {
-    checkEl.classList.toggle('is-done', newStatus === 'done');
-    checkEl.innerHTML = newStatus === 'done' ? checkSvg() : '';
-  }
-  if (titleEl) titleEl.classList.toggle('is-done', newStatus === 'done');
-  rowEl.dataset.status = newStatus;
+
+  // Optimistic update
+  const applyStatus = (s) => {
+    const done = s === 'done';
+    if (checkEl) {
+      checkEl.classList.toggle('is-done', done);
+      checkEl.innerHTML = done ? checkSvg() : '';
+    }
+    if (titleEl) titleEl.classList.toggle('is-done', done);
+    rowEl.dataset.status = s;
+  };
+  applyStatus(newStatus);
 
   if (window.api?.store) {
     try {
       await window.api.store.updateTask(taskId, { status: newStatus });
     } catch (err) {
-      console.error('[daily] updateTask failed:', err);
+      console.error('[daily] updateTask failed — rolling back:', err);
+      applyStatus(currentStatus); // revert optimistic update
     }
   }
+
+  rowEl.dataset.pending = 'false';
 }
 
 /** @returns {string} */
@@ -251,7 +268,8 @@ function buildTaskRow(task, currentDateIso) {
     const dlBadge = document.createElement('span');
     dlBadge.className = 'badge badge--yellow';
     dlBadge.style.fontSize = '11px';
-    dlBadge.textContent = task.deadline;
+    const dd = new Date(task.deadline + 'T00:00:00');
+    dlBadge.textContent = `${dd.getDate()}. ${dd.getMonth() + 1}.`;
     row.appendChild(dlBadge);
   }
 
@@ -287,9 +305,8 @@ function formatDayCs(iso) {
  * @param {HTMLElement} root
  * @param {string} currentIso
  * @param {(iso: string) => void} setDate
- * @param {(mode: string) => void} setMode
  */
-async function renderDayMode(root, currentIso, setDate, setMode) {
+async function renderDayMode(root, currentIso, setDate) {
   const todayIso = state.todayIso;
 
   const header = document.createElement('div');
@@ -391,11 +408,11 @@ async function renderWeekMode(root, anchorIso, setAnchor, setModeAndDate) {
   const heading = document.createElement('h2');
   heading.style.cssText = 'flex:1;margin:0;font-size:16px;font-weight:700';
   // Show range e.g. "18. 5. – 24. 5. 2026"
-  const f = (iso) => {
+  const formatShortDate = (iso) => {
     const d = new Date(iso + 'T00:00:00');
     return `${d.getDate()}. ${d.getMonth() + 1}.`;
   };
-  heading.textContent = `${f(weekDates[0])} – ${f(weekDates[6])} ${new Date(weekDates[6] + 'T00:00:00').getFullYear()}`;
+  heading.textContent = `${formatShortDate(weekDates[0])} – ${formatShortDate(weekDates[6])} ${new Date(weekDates[6] + 'T00:00:00').getFullYear()}`;
 
   header.appendChild(prevBtn);
   header.appendChild(heading);
@@ -563,8 +580,11 @@ function renderMonthMode(root, year, month, setMonth, switchToDay) {
 export async function renderDaily(root) {
   // Lazy-import state module to avoid module-level `window` references that
   // would break Node.js unit tests which only import the pure functions.
-  const stateModule = await import('../state.js');
-  state = stateModule.state;
+  // Guard re-import on route re-entry — the module is cached after the first load.
+  if (!state) {
+    const stateModule = await import('../state.js');
+    state = stateModule.state;
+  }
 
   // ── Persisted state ──
   const savedMode = localStorage.getItem('daily-view-mode') || 'day';
@@ -655,15 +675,21 @@ export async function renderDaily(root) {
   }
 
   // ── Content renderer ──
+  // Generation counter prevents stale async renders from clobbering
+  // a newer render that started while the previous one was awaiting IPC.
+  let renderGen = 0;
   async function renderContent() {
+    const gen = ++renderGen;
     contentArea.innerHTML = '';
     if (mode === 'day') {
-      await renderDayMode(contentArea, currentDayIso, setDayDate, switchToDay);
+      await renderDayMode(contentArea, currentDayIso, setDayDate);
     } else if (mode === 'week') {
       await renderWeekMode(contentArea, weekAnchorIso, setWeekAnchor, switchToDay);
     } else {
       renderMonthMode(contentArea, monthYear, monthMonth, setMonth, switchToDay);
     }
+    // If a newer render started while we awaited, discard our stale output.
+    if (gen !== renderGen) contentArea.innerHTML = '';
   }
 
   await renderContent();
