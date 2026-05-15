@@ -183,6 +183,16 @@ describe('assignReminderTarget', () => {
       section: 'Tasks',
     });
   });
+
+  it('done without completedAt but with deadline → daily/<deadline>.md', () => {
+    const r = { id: 'rem-x', status: 'done', completedAt: null, deadline: '2026-05-20', area: null };
+    expect(assignReminderTarget(r)).toEqual({ file: 'daily/2026-05-20.md', section: 'Tasks' });
+  });
+
+  it('doing with deadline → daily/<deadline>.md', () => {
+    const r = { id: 'rem-y', status: 'doing', completedAt: null, deadline: '2026-05-25', area: null };
+    expect(assignReminderTarget(r)).toEqual({ file: 'daily/2026-05-25.md', section: 'Tasks' });
+  });
 });
 
 // ---------------------------------------------------------------------------
