@@ -184,6 +184,12 @@ describe('parseTasks', () => {
     const tasks = parseTasks(text);
     expect(tasks).toHaveLength(0);
   });
+
+  it('extracts notes from sub-bullet even with \\r\\n line endings', () => {
+    const text = '- [ ] Task with notes <!-- id:rem-1 -->\r\n  - 📝 Some notes here\r\n';
+    const tasks = parseTasks(text);
+    expect(tasks[0].notes).toBe('Some notes here');
+  });
 });
 
 // -----------------------------------------------------------------------

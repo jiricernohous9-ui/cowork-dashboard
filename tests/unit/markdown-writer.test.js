@@ -63,6 +63,28 @@ describe('updateTaskStatus', () => {
     expect(result).toBe(SAMPLE);
   });
 
+  it('does not match a task whose id is a prefix of another task id', () => {
+    const text = [
+      '- [ ] Short id task <!-- id:rem-1 -->',
+      '- [ ] Long id task <!-- id:rem-10 -->',
+    ].join('\n') + '\n';
+    const result = updateTaskStatus(text, 'rem-1', 'done');
+    // Only the rem-1 line should change
+    expect(result).toContain('- [x] Short id task <!-- id:rem-1 -->');
+    expect(result).toContain('- [ ] Long id task <!-- id:rem-10 -->');
+  });
+
+  it('does not match id inside a notes sub-bullet', () => {
+    const text = [
+      '- [ ] Real task <!-- id:rem-abc -->',
+      '  - 📝 See rem-abc for context <!-- id:rem-abc -->',
+    ].join('\n') + '\n';
+    // Only the actual task line (starting with - [ ]) should be found
+    // The notes sub-bullet starts with spaces, not "- ["
+    const result = updateTaskStatus(text, 'rem-abc', 'done');
+    expect(result.split('\n')[0]).toBe('- [x] Real task <!-- id:rem-abc -->');
+  });
+
   it('only changes the correct line (not other tasks)', () => {
     const result = updateTaskStatus(SAMPLE, 'rem-done1', 'todo');
     const lines = result.split('\n');

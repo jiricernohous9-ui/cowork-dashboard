@@ -27,9 +27,11 @@ const STATUS_CHECKBOX = {
  * @returns {number}
  */
 function findTaskLineIndex(lines, taskId) {
-  const marker = `<!-- id:${taskId}`;
+  // Escape special regex chars in taskId (IDs use alphanumeric + hyphens, but be safe)
+  const escaped = taskId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`<!-- id:${escaped}(?:\\s|--)`);
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].includes(marker)) return i;
+    if (/^- \[[ x/]\] /.test(lines[i]) && re.test(lines[i])) return i;
   }
   return -1;
 }

@@ -137,7 +137,7 @@ export function parseTasks(text) {
     let notes = null;
     if (i + 1 < lines.length) {
       const nextLine = lines[i + 1];
-      const notesMatch = nextLine.match(/^\s+- 📝 (.+)$/);
+      const notesMatch = nextLine.match(/^\s+- 📝 (.+?)\r?$/);
       if (notesMatch) {
         notes = notesMatch[1].trim();
       }
