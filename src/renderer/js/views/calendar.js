@@ -1,6 +1,12 @@
 /**
  * Calendar view — full Google Calendar replacement.
  * Day / Week / Month modes with 24h timeline, drag & drop, and GCal sync.
+ *
+ * Features:
+ *  - Month view multi-day event spanning (Feature 1)
+ *  - Quick-create popup (Feature 2)
+ *  - Drag-to-select time range in day/week (Feature 3)
+ *  - Month view drag & drop (Feature 4)
  */
 
 import { getWeekDates, getMonthGrid, DAYS_CS } from './daily.js';
@@ -23,6 +29,7 @@ async function getState() {
 const PX_PER_MIN = 1;       // 1px = 1 minute → 60px per hour, 1440px for 24h
 const SNAP_MINS  = 15;      // drag snaps to 15-minute slots
 const MIN_EVENT_H = 20;     // minimum event height in px
+const MAX_EVENT_ROWS = 3;   // max visible event rows in month grid (rows 2–4)
 
 const DAYS_WEEK_CS  = ['Po', 'Út', 'St', 'Čt', 'Pá', 'So', 'Ne'];
 const DAYS_FULL_CS  = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
@@ -130,6 +137,11 @@ function buildEventEl(ev, colEl, openModal) {
     <div class="cal-event__handle" data-resize="true"></div>
   `;
 
+  el.addEventListener('mousedown', (e) => {
+    // prevent bubbling to column (drag-to-create handler)
+    e.stopPropagation();
+  });
+
   el.addEventListener('click', (e) => {
     if (e.target.dataset.resize) return;
     openModal(ev);
@@ -170,21 +182,8 @@ function buildDayColumn(iso, timedEvents, colClass, openModal) {
     colEl.appendChild(buildEventEl(ev, colEl, openModal));
   }
 
-  // Click-to-create: clicking empty background opens create modal with pre-filled time
-  colEl.addEventListener('click', (e) => {
-    const isBackground =
-      e.target === colEl ||
-      e.target.classList.contains('cal-col__hour') ||
-      e.target.classList.contains('cal-col__hour--half');
-    if (!isBackground) return;
-
-    const rect   = colEl.getBoundingClientRect();
-    const scroll = colEl.closest('.cal-scroll');
-    const relY   = e.clientY - rect.top + (scroll?.scrollTop ?? 0);
-    const mins   = Math.round(relY / (15 * PX_PER_MIN)) * 15;
-    const clampedMins = Math.max(0, Math.min(mins, 23 * 60));
-    openModal({ _isNew: true, start: buildLocalISO(iso, clampedMins), end: buildLocalISO(iso, clampedMins + 60) });
-  });
+  // Note: click-to-create is now handled entirely in attachCreateDragHandlers
+  // to avoid conflicts with drag-to-create.
 
   return colEl;
 }
@@ -242,6 +241,91 @@ function contrastColor(hex) {
   return (r * 299 + g * 587 + b * 114) / 1000 >= 140 ? '#1c1c1e' : '#fff';
 }
 
+// ── Feature 2: Quick-create popup ────────────────────────────────────────────
+/**
+ * Show a small floating card near the click position to quickly create an event.
+ *
+ * @param {object} opts
+ * @param {number} opts.x - clientX of the triggering click
+ * @param {number} opts.y - clientY of the triggering click
+ * @param {string} opts.start - ISO start string
+ * @param {string} opts.end - ISO end string
+ * @param {boolean} opts.isAllDay
+ * @param {function(string): Promise<void>} opts.onSave - called with title
+ * @param {function(): void} opts.onMoreOptions - opens full modal
+ */
+function showQuickCreate({ x, y, start, end, isAllDay, onSave, onMoreOptions }) {
+  // Remove any existing quick-create popup
+  document.querySelector('.cal-quick-create')?.remove();
+
+  const popup = document.createElement('div');
+  popup.className = 'cal-quick-create';
+
+  // Position near click but stay within viewport
+  const POPUP_W = 300, POPUP_H = 160;
+  const left = Math.min(x, window.innerWidth - POPUP_W - 20);
+  const top  = Math.min(y, window.innerHeight - POPUP_H - 20);
+  popup.style.cssText = `left:${left}px; top:${top}px;`;
+
+  const formatForDisplay = (isoStr, allDay) => {
+    if (allDay) {
+      const d = new Date(isoStr + 'T00:00:00');
+      return d.toLocaleDateString('cs-CZ', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+    const d = new Date(isoStr);
+    const e = new Date(end);
+    return d.toLocaleDateString('cs-CZ', { weekday: 'short', month: 'short', day: 'numeric' }) +
+           ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') +
+           ' – ' + String(e.getHours()).padStart(2, '0') + ':' + String(e.getMinutes()).padStart(2, '0');
+  };
+
+  popup.innerHTML = `
+    <input class="cal-quick-create__title" placeholder="Přidat název" autocomplete="off">
+    <div class="cal-quick-create__time">${formatForDisplay(start, isAllDay)}</div>
+    <div class="cal-quick-create__actions">
+      <button class="cal-quick-create__more">Více možností</button>
+      <button class="cal-quick-create__save btn btn--sm">Uložit</button>
+    </div>
+  `;
+  document.body.appendChild(popup);
+
+  const input = popup.querySelector('.cal-quick-create__title');
+  input.focus();
+
+  // Close on outside click
+  const closeHandler = (e) => {
+    if (!popup.contains(e.target)) {
+      popup.remove();
+      document.removeEventListener('mousedown', closeHandler);
+    }
+  };
+  setTimeout(() => document.addEventListener('mousedown', closeHandler), 0);
+
+  // Escape closes
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      popup.remove();
+      document.removeEventListener('mousedown', closeHandler);
+    }
+    if (e.key === 'Enter' && input.value.trim()) { saveFn(); }
+  });
+
+  const saveFn = async () => {
+    const title = input.value.trim();
+    if (!title) { input.focus(); return; }
+    popup.remove();
+    document.removeEventListener('mousedown', closeHandler);
+    await onSave(title);
+  };
+
+  popup.querySelector('.cal-quick-create__save').addEventListener('click', saveFn);
+  popup.querySelector('.cal-quick-create__more').addEventListener('click', () => {
+    popup.remove();
+    document.removeEventListener('mousedown', closeHandler);
+    onMoreOptions();
+  });
+}
+
 // ── Day view renderer ─────────────────────────────────────────────────────────
 
 async function renderDayMode(root, currentIso, setDate, openEventModal) {
@@ -281,7 +365,7 @@ async function renderDayMode(root, currentIso, setDate, openEventModal) {
   header.appendChild(nextBtn);
   root.appendChild(header);
 
-  // All-day events strip (no chip strip — calendars are toggled in the sidebar)
+  // All-day events strip
   const allDay = state.calendarEvents.filter(e =>
     e.isAllDay && e.start <= currentIso && (e.end > currentIso || e.end === currentIso));
   renderAllDayStrip(root, allDay, 'day', [currentIso], openEventModal);
@@ -368,7 +452,6 @@ function renderAllDayStrip(root, allDayEvents, mode, dates, openEventModal) {
     strip.appendChild(col);
   } else {
     // week: CSS-grid spanning pills — one pill per event, spanning multiple columns
-    // Filter events that intersect any day in this week
     const weekStart = dates[0];
     const weekEnd   = addDays(dates[6], 1); // exclusive
     const relevant  = allDayEvents.filter(e => {
@@ -377,33 +460,26 @@ function renderAllDayStrip(root, allDayEvents, mode, dates, openEventModal) {
       return evStart < weekEnd && evEnd > weekStart;
     });
 
-    // Sort by start date, then by duration descending (longer events on top)
     const sorted = [...relevant].sort((a, b) => {
       const startDiff = a.start.slice(0, 10).localeCompare(b.start.slice(0, 10));
       if (startDiff !== 0) return startDiff;
-      // longer events first
       return (b.end.slice(0, 10) > b.start.slice(0, 10) ? 1 : 0) -
              (a.end.slice(0, 10) > a.start.slice(0, 10) ? 1 : 0);
     });
 
-    // Greedy row assignment: each row is an array of [colStart, colEnd] spans already occupied
-    const rows = []; // rows[rowIdx] = array of {colStart, colEnd}
-    const eventRows = []; // eventRows[i] = { ev, colStart, colEnd, row }
+    const rows = [];
+    const eventRows = [];
 
     for (const ev of sorted) {
       const evStart = ev.start.slice(0, 10);
       const evEnd   = ev.end.slice(0, 10);
 
-      // Grid column indices (1-indexed, offset +2 for label column)
       const startIdx = Math.max(dates.indexOf(dates.find(d => d >= evStart) ?? dates[0]), 0);
-      // colStart in grid terms (label = col 1, day[0] = col 2, day[1] = col 3, ...)
       const colStart = startIdx + 2;
-      // endIdx: first date that is >= evEnd (exclusive boundary)
       let endIdx = dates.findIndex(d => d >= evEnd);
-      if (endIdx === -1) endIdx = dates.length; // spans past the week end
-      const colEnd = Math.min(endIdx + 2, 9); // max grid col = 9 (after 7 day cols)
+      if (endIdx === -1) endIdx = dates.length;
+      const colEnd = Math.min(endIdx + 2, 9);
 
-      // Find the first row with no overlap at [colStart, colEnd)
       let rowIdx = 0;
       while (true) {
         if (!rows[rowIdx]) { rows[rowIdx] = []; break; }
@@ -412,15 +488,12 @@ function renderAllDayStrip(root, allDayEvents, mode, dates, openEventModal) {
         rowIdx++;
       }
       rows[rowIdx].push({ colStart, colEnd });
-      eventRows.push({ ev, colStart, colEnd, row: rowIdx + 1 }); // CSS grid rows are 1-indexed
+      eventRows.push({ ev, colStart, colEnd, row: rowIdx + 1 });
     }
 
     const totalRows = rows.length || 1;
-
-    // Label spans all event rows
     label.style.gridRow = `1 / span ${totalRows}`;
 
-    // Place event pills directly into the strip using grid positioning
     for (const { ev, colStart, colEnd, row } of eventRows) {
       const el = buildAllDayEl(ev, openEventModal);
       el.style.gridColumn = `${colStart} / ${colEnd}`;
@@ -429,7 +502,6 @@ function renderAllDayStrip(root, allDayEvents, mode, dates, openEventModal) {
       strip.appendChild(el);
     }
 
-    // Update strip min-height to accommodate all rows
     strip.style.minHeight = `${totalRows * 24 + 8}px`;
   }
 
@@ -453,13 +525,11 @@ function attachDragHandlers(root, state) {
   const allCols = root.querySelectorAll('.cal-col');
   if (!allCols.length) return;
 
-  // Create AbortController so all document listeners can be removed when the view re-renders
   const ac = new AbortController();
   const { signal } = ac;
-  // Store on root so renderContent can abort on next render
   root._calDragAC = ac;
 
-  let dragging    = null;  // { el, ev, durationMins, offsetMins, col, _snapStart, _snapEnd, _targetCol }
+  let dragging    = null;
   let ghost       = null;
   let snapPreview = null;
 
@@ -483,8 +553,9 @@ function attachDragHandlers(root, state) {
   // Attach mousedown to every event (but not the resize handle)
   for (const eventEl of root.querySelectorAll('.cal-event')) {
     eventEl.addEventListener('mousedown', (e) => {
-      if (e.target.dataset.resize) return; // handled by Task 10
+      if (e.target.dataset.resize) return;
       e.preventDefault();
+      e.stopPropagation(); // prevent column drag-to-create handler
 
       const evId  = eventEl.dataset.eventId;
       const calId = eventEl.dataset.calId;
@@ -502,13 +573,11 @@ function attachDragHandlers(root, state) {
       const relY      = e.clientY - colRect.top + scrollTop;
       const offsetMins = relY / PX_PER_MIN - startMins;
 
-      // Ghost (floating label following cursor)
       ghost = document.createElement('div');
       ghost.className = 'cal-drag-ghost';
       ghost.textContent = ev.summary;
       document.body.appendChild(ghost);
 
-      // Snap preview (shown on target column)
       snapPreview = document.createElement('div');
       snapPreview.className = 'cal-snap-preview';
       col.appendChild(snapPreview);
@@ -528,17 +597,14 @@ function attachDragHandlers(root, state) {
     if (!dragging) return;
     e.preventDefault();
 
-    // Move ghost label
     ghost.style.left = `${e.clientX + 12}px`;
     ghost.style.top  = `${e.clientY + 8}px`;
 
-    // Find target column
     const targetCol  = getColUnder(e.clientX) || dragging.col;
     const rawMins    = clientYToMins(targetCol, e.clientY) - Math.round(dragging.offsetMins / SNAP_MINS) * SNAP_MINS;
     const snapStart  = Math.max(0, Math.round(rawMins / SNAP_MINS) * SNAP_MINS);
     const snapEnd    = Math.min(snapStart + dragging.durationMins, 24 * 60);
 
-    // Move snap preview to target column
     if (snapPreview.parentElement !== targetCol) {
       targetCol.appendChild(snapPreview);
     }
@@ -555,7 +621,6 @@ function attachDragHandlers(root, state) {
     if (!dragging) return;
     const { el, ev, _snapStart: snapStart, _snapEnd: snapEnd, _targetCol: targetCol } = dragging;
 
-    // Cleanup UI
     el.classList.remove('is-dragging');
     ghost.remove();
     snapPreview.remove();
@@ -569,11 +634,9 @@ function attachDragHandlers(root, state) {
     const origDate   = (ev.start || '').slice(0, 10);
     if (targetDate === origDate && snapStart === isoToMins(ev.start)) return;
 
-    // Build new ISO start/end
     const newStartISO = buildLocalISO(targetDate, snapStart);
     const newEndISO   = buildLocalISO(targetDate, snapEnd);
 
-    // Optimistic update in state
     const idx = state.calendarEvents.findIndex(x => x.id === ev.id);
     if (idx !== -1) {
       state.calendarEvents[idx] = { ...state.calendarEvents[idx], start: newStartISO, end: newEndISO };
@@ -582,7 +645,6 @@ function attachDragHandlers(root, state) {
     try {
       await window.api.calendar.moveEvent(ev.calendarId, ev.id, newStartISO, newEndISO, false);
     } catch (err) {
-      // Rollback
       if (idx !== -1) state.calendarEvents[idx] = ev;
       const { toast } = await import('../components/toast.js');
       toast('Nepodařilo se přesunout: ' + err.message);
@@ -590,7 +652,7 @@ function attachDragHandlers(root, state) {
   }, { signal });
 
   // ── Resize (drag bottom handle) ───────────────────────────────────────────
-  let resizing = null; // { el, ev, col }
+  let resizing = null;
 
   for (const eventEl of root.querySelectorAll('.cal-event')) {
     const handle = eventEl.querySelector('[data-resize]');
@@ -598,7 +660,7 @@ function attachDragHandlers(root, state) {
 
     handle.addEventListener('mousedown', (e) => {
       e.preventDefault();
-      e.stopPropagation(); // don't trigger move drag
+      e.stopPropagation();
 
       const evId  = eventEl.dataset.eventId;
       const calId = eventEl.dataset.calId;
@@ -657,6 +719,99 @@ function buildLocalISO(dateIso, totalMins) {
   return `${dateIso}T${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}:00`;
 }
 
+// ── Feature 3: Drag-to-create selection in day/week timeline ──────────────────
+/**
+ * Attach mousedown-drag-mouseup handlers on day columns to draw a time selection
+ * and show a quick-create popup on release. Short clicks (< 15 min span) also
+ * trigger quick-create with a 60-min default.
+ *
+ * @param {HTMLElement} root - the content container
+ * @param {function} showQuickCreateFn - showQuickCreate closure
+ * @param {function} openEventModal - full modal opener
+ * @param {function} renderContent - re-render callback
+ */
+function attachCreateDragHandlers(root, showQuickCreateFn, openEventModal, renderContent) {
+  const allCols = root.querySelectorAll('.cal-col');
+  if (!allCols.length) return;
+
+  const ac = new AbortController();
+  const { signal } = ac;
+  root._calCreateAC = ac;
+
+  let creating = null; // { col, iso, startMins, selEl, endMins }
+
+  for (const colEl of allCols) {
+    colEl.addEventListener('mousedown', (e) => {
+      const isBackground =
+        e.target === colEl ||
+        e.target.classList.contains('cal-col__hour') ||
+        e.target.classList.contains('cal-col__hour--half');
+      if (!isBackground) return;
+      e.preventDefault();
+
+      const rect   = colEl.getBoundingClientRect();
+      const scroll = colEl.closest('.cal-scroll');
+      const relY   = e.clientY - rect.top + (scroll?.scrollTop ?? 0);
+      const startMins = Math.round(relY / (15 * PX_PER_MIN)) * 15;
+
+      const selEl = document.createElement('div');
+      selEl.className = 'cal-create-selection';
+      selEl.style.top    = `${startMins * PX_PER_MIN}px`;
+      selEl.style.height = `${15 * PX_PER_MIN}px`;
+      colEl.appendChild(selEl);
+
+      creating = { col: colEl, iso: colEl.dataset.date, startMins, selEl, endMins: startMins + 15 };
+    });
+  }
+
+  document.addEventListener('mousemove', (e) => {
+    if (!creating) return;
+    const { startMins, selEl, col } = creating;
+    const rect   = col.getBoundingClientRect();
+    const scroll = col.closest('.cal-scroll');
+    const relY   = e.clientY - rect.top + (scroll?.scrollTop ?? 0);
+    const endMins = Math.max(startMins + 15, Math.round(relY / (15 * PX_PER_MIN)) * 15);
+    creating.endMins = endMins;
+
+    selEl.style.top    = `${startMins * PX_PER_MIN}px`;
+    selEl.style.height = `${Math.max((endMins - startMins) * PX_PER_MIN, 15)}px`;
+    selEl.textContent  = `${minsToTimeStr(startMins)} – ${minsToTimeStr(endMins)}`;
+  }, { signal });
+
+  document.addEventListener('mouseup', async (e) => {
+    if (!creating) return;
+    const { col, iso, startMins, endMins, selEl } = creating;
+    creating = null;
+    selEl.remove();
+
+    // Clamp start to valid range
+    const clampedStart = Math.max(0, Math.min(startMins, 23 * 60));
+    const isDrag = (endMins - startMins) >= 15;
+    const actualEnd = isDrag ? endMins : clampedStart + 60;
+
+    const newEv = {
+      _isNew: true,
+      start: buildLocalISO(iso, clampedStart),
+      end:   buildLocalISO(iso, Math.min(actualEnd, 24 * 60 - 1)),
+    };
+
+    const state = await getState();
+    showQuickCreateFn({
+      x: e.clientX, y: e.clientY,
+      start: newEv.start, end: newEv.end, isAllDay: false,
+      async onSave(title) {
+        const pCal = state.calendars.find(c => c.primary)?.id || 'primary';
+        await window.api.calendar.createEvent(pCal, {
+          summary: title, start: newEv.start, end: newEv.end,
+        });
+        if (window.api?.calendar?.syncNow) await window.api.calendar.syncNow().catch(() => {});
+        renderContent();
+      },
+      onMoreOptions() { openEventModal(newEv); },
+    });
+  }, { signal });
+}
+
 // ── Week view ─────────────────────────────────────────────────────────────────
 
 async function renderWeekMode(root, anchorIso, setAnchor, openEventModal) {
@@ -699,7 +854,7 @@ async function renderWeekMode(root, anchorIso, setAnchor, openEventModal) {
   header.appendChild(nextBtn);
   root.appendChild(header);
 
-  // All-day strip (7 columns)
+  // All-day strip
   const allDayEvts = state.calendarEvents.filter(e => e.isAllDay);
   renderAllDayStrip(root, allDayEvts, 'week', dates, openEventModal);
 
@@ -746,9 +901,184 @@ async function renderWeekMode(root, anchorIso, setAnchor, openEventModal) {
   requestAnimationFrame(() => { scroll.scrollTop = scrollTo * PX_PER_MIN; });
 }
 
+// ── Month view helpers ─────────────────────────────────────────────────────────
+
+/**
+ * Returns the span in days of an event (all-day events use their date range;
+ * timed events count as 1 day).
+ *
+ * @param {object} ev
+ * @returns {number}
+ */
+function multiDayLength(ev) {
+  if (!ev.isAllDay) return 1;
+  const s = new Date(ev.start + 'T00:00:00');
+  const e = new Date(ev.end   + 'T00:00:00');
+  return Math.max(1, Math.round((e - s) / 86_400_000));
+}
+
+/**
+ * Build a single week row for the month grid (Feature 1).
+ *
+ * @param {string[]} weekDates - 7 ISO date strings (Mon–Sun)
+ * @param {object[]} allEvents - all calendar events
+ * @param {string}   todayIso
+ * @param {Set<string>} inMonthSet - ISO dates that belong to the current month
+ * @param {function} switchToDay
+ * @param {function} openEventModal
+ * @param {function} showQuickCreateFn
+ * @param {function} renderContent
+ * @returns {HTMLElement}
+ */
+function buildWeekRow(weekDates, allEvents, todayIso, inMonthSet, switchToDay, openEventModal, showQuickCreateFn, renderContent) {
+  const weekRow = document.createElement('div');
+  weekRow.className = 'gcal-week-row';
+
+  const weekStart = weekDates[0];
+  const weekEnd   = addDays(weekDates[6], 1); // exclusive
+
+  // Render 7 date cells (grid-row: 1)
+  weekDates.forEach((iso, colIdx) => {
+    const cell    = document.createElement('div');
+    const isToday = iso === todayIso;
+    const inMonth = inMonthSet.has(iso);
+    cell.className = 'gcal-cell' +
+      (isToday ? ' is-today' : '') +
+      (!inMonth ? ' is-other-month' : '');
+    cell.style.gridColumn = String(colIdx + 1);
+    cell.style.gridRow    = '1';
+    cell.dataset.date     = iso;
+
+    const numRow  = document.createElement('div');
+    numRow.className = 'gcal-cell__num-row';
+    const numSpan = document.createElement('span');
+    numSpan.className = 'gcal-cell__num' + (isToday ? ' gcal-cell__num--today' : '');
+    numSpan.textContent = String(new Date(iso + 'T00:00:00').getDate());
+    numSpan.addEventListener('click', (e) => { e.stopPropagation(); switchToDay(iso); });
+    numRow.appendChild(numSpan);
+    cell.appendChild(numRow);
+
+    cell.addEventListener('click', async (e) => {
+      const newEv = { _isNew: true, start: iso, end: addDays(iso, 1) };
+      const state = await getState();
+      showQuickCreateFn({
+        x: e.clientX, y: e.clientY,
+        start: iso, end: addDays(iso, 1), isAllDay: true,
+        async onSave(title) {
+          const pCal = state.calendars.find(c => c.primary)?.id || 'primary';
+          await window.api.calendar.createEvent(pCal, {
+            summary: title, start: iso, end: addDays(iso, 1), isAllDay: true,
+          });
+          if (window.api?.calendar?.syncNow) await window.api.calendar.syncNow().catch(() => {});
+          renderContent();
+        },
+        onMoreOptions() { openEventModal(newEv); },
+      });
+    });
+
+    weekRow.appendChild(cell);
+  });
+
+  // Collect events that intersect this week
+  const relevant = allEvents.filter(ev => {
+    const evStart = ev.isAllDay ? ev.start.slice(0, 10) : (ev.start || '').slice(0, 10);
+    const evEnd   = ev.isAllDay ? ev.end.slice(0, 10)   : addDays((ev.start || '').slice(0, 10), 1);
+    return evStart < weekEnd && evEnd > weekStart;
+  }).sort((a, b) => {
+    const aLen = multiDayLength(a);
+    const bLen = multiDayLength(b);
+    if (bLen !== aLen) return bLen - aLen; // longer events first
+    const aStart = a.isAllDay ? a.start : (a.start || '').slice(0, 10);
+    const bStart = b.isAllDay ? b.start : (b.start || '').slice(0, 10);
+    return aStart.localeCompare(bStart);
+  });
+
+  // Greedy row packing (rows 2, 3, … MAX_EVENT_ROWS+1)
+  const rowSlots = {};          // rowSlots[eventRow] = [{colStart, colEnd}]
+  const placed   = [];          // placed items
+  const overflowByCol = new Array(7).fill(0);
+
+  for (const ev of relevant) {
+    const evStart = ev.isAllDay ? ev.start.slice(0, 10) : (ev.start || '').slice(0, 10);
+    const evEnd   = ev.isAllDay ? ev.end.slice(0, 10)   : addDays((ev.start || '').slice(0, 10), 1);
+
+    // Clamp to this week
+    const clampedStart = evStart < weekStart ? weekStart : evStart;
+    const clampedEnd   = evEnd   > weekEnd   ? weekEnd   : evEnd;
+
+    // colStart / colEnd (1-indexed for CSS grid)
+    const colStartIdx = weekDates.indexOf(clampedStart);
+    const colStart    = (colStartIdx === -1 ? 0 : colStartIdx) + 1;
+    let endIdx = weekDates.findIndex(d => d >= clampedEnd);
+    if (endIdx === -1) endIdx = 7;
+    const colEnd = endIdx + 1; // exclusive end in CSS grid
+
+    // Find first available event row (2-based, up to MAX_EVENT_ROWS+1)
+    let eventRow = 2;
+    while (eventRow <= MAX_EVENT_ROWS + 1) {
+      const slots    = rowSlots[eventRow] || [];
+      const conflict = slots.some(s => colStart < s.colEnd && colEnd > s.colStart);
+      if (!conflict) break;
+      eventRow++;
+    }
+
+    if (eventRow > MAX_EVENT_ROWS + 1) {
+      // Too many events for visible rows — count overflow per column
+      for (let c = colStart - 1; c < colEnd - 1; c++) {
+        overflowByCol[c]++;
+      }
+    } else {
+      if (!rowSlots[eventRow]) rowSlots[eventRow] = [];
+      rowSlots[eventRow].push({ colStart, colEnd });
+      placed.push({
+        ev, colStart, colEnd, eventRow,
+        startsBeforeWeek: evStart < weekStart,
+        endsAfterWeek:    evEnd   > weekEnd,
+      });
+    }
+  }
+
+  // Render placed events
+  for (const { ev, colStart, colEnd, eventRow, startsBeforeWeek, endsAfterWeek } of placed) {
+    const pill = document.createElement('div');
+    pill.className = 'gcal-month-event';
+    if (startsBeforeWeek) pill.classList.add('gcal-month-event--continues-left');
+    if (endsAfterWeek)   pill.classList.add('gcal-month-event--continues-right');
+
+    const bg = ev.calendarColor || '#4285F4';
+    pill.style.background  = bg;
+    pill.style.color       = contrastColor(bg);
+    pill.style.gridColumn  = `${colStart} / ${colEnd}`;
+    pill.style.gridRow     = String(eventRow);
+    pill.textContent       = ev.summary;
+
+    // Store IDs for drag handler
+    pill.dataset.eventId = ev.id;
+    pill.dataset.calId   = ev.calendarId;
+
+    pill.addEventListener('click', (e) => { e.stopPropagation(); openEventModal(ev); });
+    weekRow.appendChild(pill);
+  }
+
+  // Render "+N" overflow chips per column
+  const overflowRow = MAX_EVENT_ROWS + 2;
+  for (let c = 0; c < 7; c++) {
+    if (overflowByCol[c] > 0) {
+      const more = document.createElement('div');
+      more.className    = 'gcal-event--more';
+      more.style.gridColumn = String(c + 1);
+      more.style.gridRow    = String(overflowRow);
+      more.textContent  = `+${overflowByCol[c]}`;
+      weekRow.appendChild(more);
+    }
+  }
+
+  return weekRow;
+}
+
 // ── Month view ─────────────────────────────────────────────────────────────────
 
-async function renderMonthCalMode(root, year, month, setMonth, switchToDay, openEventModal) {
+async function renderMonthCalMode(root, year, month, setMonth, switchToDay, openEventModal, showQuickCreateFn, renderContent) {
   const state    = await getState();
   const todayIso = state.todayIso;
 
@@ -795,62 +1125,126 @@ async function renderMonthCalMode(root, year, month, setMonth, switchToDay, open
   }
   root.appendChild(dayHdr);
 
-  // Grid
+  // Grid — week-row structure
   const grid = document.createElement('div');
   grid.className = 'gcal-grid';
 
-  const cells   = getMonthGrid(year, month);
-  const MAX_VIS = 3;
+  const cells      = getMonthGrid(year, month);
+  const inMonthSet = new Set(cells.filter(c => c.inMonth).map(c => c.iso));
 
-  for (const { iso, inMonth } of cells) {
-    const cell    = document.createElement('div');
-    const isToday = iso === todayIso;
-    cell.className = 'gcal-cell' + (isToday ? ' is-today' : '') + (!inMonth ? ' is-other-month' : '');
+  // Split cells into week arrays
+  const weeks = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    weeks.push(cells.slice(i, i + 7).map(c => c.iso));
+  }
 
-    const d = new Date(iso + 'T00:00:00');
-    const numRow = document.createElement('div');
-    numRow.className = 'gcal-cell__num-row';
-    const numSpan = document.createElement('span');
-    numSpan.className = 'gcal-cell__num' + (isToday ? ' gcal-cell__num--today' : '');
-    numSpan.textContent = String(d.getDate());
-    // Clicking the date number navigates to day view
-    numSpan.addEventListener('click', (e) => { e.stopPropagation(); switchToDay(iso); });
-    numRow.appendChild(numSpan);
-    cell.appendChild(numRow);
-
-    // GCal events on this day
-    const dayEvts = state.calendarEvents.filter(e => {
-      const dateStr = e.isAllDay ? e.start.slice(0,10) : (e.start||'').slice(0,10);
-      return dateStr === iso;
-    });
-
-    const visible  = dayEvts.slice(0, MAX_VIS);
-    const overflow = dayEvts.length - visible.length;
-
-    for (const ev of visible) {
-      const pill = document.createElement('div');
-      pill.className = 'gcal-event';
-      const pillBg = ev.calendarColor || '#4285F4';
-      pill.style.background = pillBg;
-      pill.style.color = contrastColor(pillBg);
-      pill.textContent = ev.summary;
-      pill.addEventListener('click', (e) => { e.stopPropagation(); openEventModal(ev); });
-      cell.appendChild(pill);
-    }
-
-    if (overflow > 0) {
-      const more = document.createElement('div');
-      more.className = 'gcal-event--more';
-      more.textContent = `+${overflow} další`;
-      cell.appendChild(more);
-    }
-
-    // Clicking the cell body opens create modal pre-filled with that date
-    cell.addEventListener('click', () => openEventModal({ _isNew: true, start: iso, end: addDays(iso, 1) }));
-    grid.appendChild(cell);
+  for (const weekDates of weeks) {
+    grid.appendChild(buildWeekRow(
+      weekDates, state.calendarEvents, todayIso, inMonthSet,
+      switchToDay, openEventModal, showQuickCreateFn, renderContent,
+    ));
   }
 
   root.appendChild(grid);
+}
+
+// ── Feature 4: Month view drag & drop ─────────────────────────────────────────
+/**
+ * Allow dragging .gcal-month-event pills between day cells in the month grid.
+ *
+ * @param {HTMLElement} gridEl
+ * @param {object}      state
+ * @param {function}    renderContent
+ */
+function attachMonthDragHandlers(gridEl, state, renderContent) {
+  let dragging    = null; // { ev, el, ghost }
+  let hoveredCell = null;
+
+  for (const pill of gridEl.querySelectorAll('.gcal-month-event')) {
+    pill.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // prevent cell click
+
+      const evId  = pill.dataset.eventId;
+      const calId = pill.dataset.calId;
+      const ev    = state.calendarEvents.find(x => x.id === evId && x.calendarId === calId);
+      if (!ev) return;
+
+      const ghost = document.createElement('div');
+      ghost.className  = 'cal-drag-ghost';
+      ghost.textContent = ev.summary;
+      document.body.appendChild(ghost);
+
+      pill.style.opacity = '0.4';
+      dragging = { ev, el: pill, ghost };
+    });
+  }
+
+  const ac = new AbortController();
+  const { signal } = ac;
+  gridEl._monthDragAC = ac;
+
+  document.addEventListener('mousemove', (e) => {
+    if (!dragging) return;
+    dragging.ghost.style.left = `${e.clientX + 12}px`;
+    dragging.ghost.style.top  = `${e.clientY + 8}px`;
+
+    // Find cell under cursor
+    const el   = document.elementFromPoint(e.clientX, e.clientY);
+    const cell = el?.closest('.gcal-cell');
+    if (cell !== hoveredCell) {
+      hoveredCell?.classList.remove('cal-drop-target');
+      hoveredCell = cell;
+      cell?.classList.add('cal-drop-target');
+    }
+  }, { signal });
+
+  document.addEventListener('mouseup', async () => {
+    if (!dragging) return;
+    const { ev, el, ghost } = dragging;
+    dragging = null;
+    ghost.remove();
+    el.style.opacity = '';
+    hoveredCell?.classList.remove('cal-drop-target');
+
+    const targetIso = hoveredCell?.dataset.date;
+    hoveredCell = null;
+
+    if (!targetIso) return;
+
+    const origStart = ev.isAllDay ? ev.start.slice(0, 10) : (ev.start || '').slice(0, 10);
+    if (targetIso === origStart) return; // no change
+
+    const diffDays = Math.round(
+      (new Date(targetIso + 'T00:00:00') - new Date(origStart + 'T00:00:00')) / 86_400_000,
+    );
+
+    let newStart, newEnd;
+    if (ev.isAllDay) {
+      newStart = targetIso;
+      newEnd   = addDays(ev.end.slice(0, 10), diffDays);
+    } else {
+      const origDate = new Date(ev.start);
+      origDate.setDate(origDate.getDate() + diffDays);
+      newStart = buildLocalISO(toIso(origDate), origDate.getHours() * 60 + origDate.getMinutes());
+      const endDate = new Date(ev.end);
+      endDate.setDate(endDate.getDate() + diffDays);
+      newEnd = buildLocalISO(toIso(endDate), endDate.getHours() * 60 + endDate.getMinutes());
+    }
+
+    // Optimistic update
+    const idx = state.calendarEvents.findIndex(x => x.id === ev.id);
+    if (idx !== -1) state.calendarEvents[idx] = { ...ev, start: newStart, end: newEnd };
+
+    try {
+      await window.api.calendar.moveEvent(ev.calendarId, ev.id, newStart, newEnd, ev.isAllDay ?? false);
+    } catch (err) {
+      if (idx !== -1) state.calendarEvents[idx] = ev;
+      const { toast } = await import('../components/toast.js');
+      toast('Nepodařilo se přesunout: ' + err.message);
+    }
+    renderContent();
+  }, { signal });
 }
 
 // ── Export main render function ───────────────────────────────────────────────
@@ -876,7 +1270,6 @@ export async function renderCalendar(root) {
 
   const segCtrl = document.createElement('div');
   segCtrl.className = 'seg-ctrl';
-  // no margin-bottom — topRow handles vertical spacing
 
   const MODES = [
     { key: 'day',   label: 'Den'    },
@@ -922,6 +1315,83 @@ export async function renderCalendar(root) {
     renderContent();
   }
 
+  // Quick-create popup (closure over openEventModal and renderContent)
+  function showQuickCreate(opts) {
+    return showQuickCreate_impl(opts);
+  }
+
+  /**
+   * Inner implementation — defined as a named function so showQuickCreate can be
+   * referenced before renderContent is defined.
+   */
+  function showQuickCreate_impl({ x, y, start, end, isAllDay, onSave, onMoreOptions }) {
+    document.querySelector('.cal-quick-create')?.remove();
+
+    const popup = document.createElement('div');
+    popup.className = 'cal-quick-create';
+
+    const POPUP_W = 300, POPUP_H = 160;
+    const left = Math.min(x, window.innerWidth  - POPUP_W - 20);
+    const top  = Math.min(y, window.innerHeight - POPUP_H - 20);
+    popup.style.cssText = `left:${left}px; top:${top}px;`;
+
+    const formatForDisplay = (isoStr, allDay) => {
+      if (allDay) {
+        const d = new Date(isoStr + 'T00:00:00');
+        return d.toLocaleDateString('cs-CZ', { weekday: 'short', month: 'short', day: 'numeric' });
+      }
+      const d = new Date(isoStr);
+      const e = new Date(end);
+      return d.toLocaleDateString('cs-CZ', { weekday: 'short', month: 'short', day: 'numeric' }) +
+             ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0') +
+             ' – ' + String(e.getHours()).padStart(2, '0') + ':' + String(e.getMinutes()).padStart(2, '0');
+    };
+
+    popup.innerHTML = `
+      <input class="cal-quick-create__title" placeholder="Přidat název" autocomplete="off">
+      <div class="cal-quick-create__time">${formatForDisplay(start, isAllDay)}</div>
+      <div class="cal-quick-create__actions">
+        <button class="cal-quick-create__more">Více možností</button>
+        <button class="cal-quick-create__save btn btn--sm">Uložit</button>
+      </div>
+    `;
+    document.body.appendChild(popup);
+
+    const input = popup.querySelector('.cal-quick-create__title');
+    input.focus();
+
+    const closeHandler = (e) => {
+      if (!popup.contains(e.target)) {
+        popup.remove();
+        document.removeEventListener('mousedown', closeHandler);
+      }
+    };
+    setTimeout(() => document.addEventListener('mousedown', closeHandler), 0);
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        popup.remove();
+        document.removeEventListener('mousedown', closeHandler);
+      }
+      if (e.key === 'Enter' && input.value.trim()) { saveFn(); }
+    });
+
+    const saveFn = async () => {
+      const title = input.value.trim();
+      if (!title) { input.focus(); return; }
+      popup.remove();
+      document.removeEventListener('mousedown', closeHandler);
+      await onSave(title);
+    };
+
+    popup.querySelector('.cal-quick-create__save').addEventListener('click', saveFn);
+    popup.querySelector('.cal-quick-create__more').addEventListener('click', () => {
+      popup.remove();
+      document.removeEventListener('mousedown', closeHandler);
+      onMoreOptions();
+    });
+  }
+
   // Navigation callbacks
   function setDayDate(iso) { currentDayIso = iso; renderContent(); }
   function setWeekAnchor(iso) { weekAnchorIso = iso; renderContent(); }
@@ -937,21 +1407,35 @@ export async function renderCalendar(root) {
   let renderGen = 0;
   async function renderContent() {
     const gen = ++renderGen;
-    // Abort any active drag listeners from previous render
-    if (content._calDragAC) { content._calDragAC.abort(); content._calDragAC = null; }
+    // Abort any active drag/create listeners from previous render
+    if (content._calDragAC)   { content._calDragAC.abort();   content._calDragAC   = null; }
+    if (content._calCreateAC) { content._calCreateAC.abort(); content._calCreateAC = null; }
+    // Month drag AC lives on the grid element which is discarded with innerHTML = ''
     content.innerHTML = '';
     const freshState = await getState();
+    if (gen !== renderGen) return;
+
     if (mode === 'day') {
       await renderDayMode(content, currentDayIso, setDayDate, openEventModal);
     } else if (mode === 'week') {
       await renderWeekMode(content, weekAnchorIso, setWeekAnchor, openEventModal);
     } else {
-      await renderMonthCalMode(content, monthYear, monthMonth, setMonth, switchToDay, openEventModal);
+      await renderMonthCalMode(
+        content, monthYear, monthMonth, setMonth, switchToDay,
+        openEventModal, showQuickCreate, renderContent,
+      );
     }
+
     if (gen !== renderGen) { content.innerHTML = ''; return; }
-    // Wire drag & drop for timed events
+
     if (mode === 'day' || mode === 'week') {
       attachDragHandlers(content, freshState);
+      attachCreateDragHandlers(content, showQuickCreate, openEventModal, renderContent);
+    }
+
+    if (mode === 'month') {
+      const monthGrid = content.querySelector('.gcal-grid');
+      if (monthGrid) attachMonthDragHandlers(monthGrid, freshState, renderContent);
     }
   }
 

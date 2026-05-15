@@ -71,6 +71,8 @@ body { background: var(--bg-primary); color: var(--text-primary); margin: 0; hei
   transition: background 0.1s;
 }
 .sidebar__cal-item:hover { background: rgba(255,255,255,0.04); }
+.sidebar__cal-item.is-active { background: var(--accent-bg); }
+.sidebar__cal-item.is-active .sidebar__cal-name { color: var(--accent); font-weight: 600; }
 .sidebar__cal-item.is-hidden .sidebar__cal-name { opacity: 0.3; }
 .sidebar__cal-item.is-hidden .sidebar__cal-dot { opacity: 0.3; }
 .sidebar__cal-dot {
@@ -316,12 +318,24 @@ textarea.input { resize: vertical; }
   font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; padding: 6px 0 8px;
 }
 .gcal-grid {
-  display: grid; grid-template-columns: repeat(7, 1fr);
+  display: flex; flex-direction: column;
   border-left: 1px solid var(--border-item); border-top: 1px solid var(--border-item);
+  flex: 1;
+}
+.gcal-week-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  border-bottom: 1px solid var(--border-item);
+  flex: 1;
+  position: relative;
+  /* allow event rows to expand the row height */
+  grid-auto-rows: auto;
 }
 .gcal-cell {
-  border-right: 1px solid var(--border-item); border-bottom: 1px solid var(--border-item);
-  padding: 4px 3px; min-height: 90px; cursor: pointer; overflow: hidden;
+  grid-row: 1;
+  border-right: 1px solid var(--border-item);
+  padding: 4px 3px; min-height: 32px;
+  cursor: pointer; overflow: hidden;
 }
 .gcal-cell:hover { background: rgba(255,255,255,0.025); }
 .gcal-cell.is-other-month { opacity: 0.38; }
@@ -332,6 +346,18 @@ textarea.input { resize: vertical; }
   width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border-radius: 50%;
 }
 .gcal-cell__num--today { background: var(--accent); color: #1c1c1e; font-weight: 700; }
+.gcal-month-event {
+  font-size: 11px; padding: 1px 5px; border-radius: 3px; margin: 1px 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  cursor: pointer; align-self: start;
+  /* grid-column and grid-row set in JS */
+}
+.gcal-month-event:hover { filter: brightness(1.15); }
+/* event started before this week — remove left radius */
+.gcal-month-event--continues-left { border-top-left-radius: 0; border-bottom-left-radius: 0; margin-left: 0; }
+/* event ends after this week — remove right radius */
+.gcal-month-event--continues-right { border-top-right-radius: 0; border-bottom-right-radius: 0; margin-right: 0; }
+/* legacy single-day pill (kept for backward compat) */
 .gcal-event {
   font-size: 11px; padding: 1px 4px; border-radius: 3px; margin-bottom: 1px;
   background: rgba(10,132,255,0.18); color: var(--cal-blue);
@@ -340,4 +366,8 @@ textarea.input { resize: vertical; }
 .gcal-event.is-done { opacity: 0.45; text-decoration: line-through; }
 .gcal-event.is-urgent { background: var(--urgency-red-bg); color: var(--urgency-red); }
 .gcal-event.is-high { background: var(--urgency-yellow-bg); color: var(--urgency-yellow); }
-.gcal-event--more { font-size: 10px; color: var(--text-dimmed); padding: 1px 4px; }
+.gcal-event--more {
+  font-size: 10px; color: var(--text-dimmed); padding: 1px 4px;
+  cursor: pointer; align-self: start;
+}
+.gcal-cell.cal-drop-target { background: rgba(66,133,244,0.15) !important; }
