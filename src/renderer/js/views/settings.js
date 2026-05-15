@@ -104,4 +104,127 @@ export async function renderSettings(root) {
   } catch {
     statsEl.textContent = 'Statistiky nejsou dostupné.';
   }
+
+  // ── Calendar settings section ─────────────────────────────────────────────
+  const calSection = document.createElement('section');
+  calSection.className = 'card';
+  calSection.style.cssText = 'margin-top:20px;padding:18px 20px';
+
+  const calLabel = document.createElement('div');
+  calLabel.className = 'section-label';
+  calLabel.style.marginBottom = '12px';
+  calLabel.textContent = 'KALENDÁŘ';
+  calSection.appendChild(calLabel);
+
+  const calContent = document.createElement('div');
+  calContent.id = 's-cal-content';
+  calContent.style.cssText = 'color:var(--text-secondary);font-size:13px';
+  calSection.appendChild(calContent);
+
+  // Find the main content container and append
+  const mainContainer = root.querySelector('div[style*="max-width"]') || root;
+  mainContainer.appendChild(calSection);
+
+  const connected = state.calendarConnected;
+
+  if (!connected) {
+    calContent.innerHTML = `
+      <div style="color:var(--text-dimmed);margin-bottom:12px">Google Calendar není připojen.</div>
+      <button class="btn btn--sm" id="s-cal-connect">Připojit Google Calendar</button>
+    `;
+    calContent.querySelector('#s-cal-connect')?.addEventListener('click', async () => {
+      const btn = calContent.querySelector('#s-cal-connect');
+      btn.textContent = 'Otevírám prohlížeč…';
+      btn.disabled = true;
+      try {
+        await window.api.calendar.connect();
+        await refreshAll();
+        toast('Google Calendar připojen ✓');
+        renderSettings(root);
+      } catch (err) {
+        toast('Chyba: ' + err.message);
+        btn.textContent = 'Připojit Google Calendar';
+        btn.disabled = false;
+      }
+    });
+  } else {
+    // Notification timing
+    const cfg = state.config;
+    const notifMins = cfg?.calendar?.notificationMinutesBefore ?? 10;
+
+    calContent.innerHTML = `
+      <div style="margin-bottom:16px">
+        <div class="section-label" style="margin-bottom:8px">UPOZORNĚNÍ PŘED UDÁLOSTÍ</div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <select class="select" id="s-notif-mins" style="width:auto">
+            ${[5,10,15,30].map(m => `<option value="${m}" ${m===notifMins?'selected':''}>${m} minut</option>`).join('')}
+          </select>
+          <span style="color:var(--text-dimmed);font-size:12px">před začátkem události</span>
+        </div>
+      </div>
+      <div style="margin-bottom:16px">
+        <div class="section-label" style="margin-bottom:8px">KALENDÁŘE</div>
+        <div id="s-cal-list">Načítám kalendáře…</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:8px">
+        <button class="btn btn--sm" id="s-cal-sync">🔄 Synchronizovat teď</button>
+        <span id="s-sync-status" style="font-size:12px;color:var(--text-dimmed)"></span>
+      </div>
+    `;
+
+    // Populate calendars
+    const calList = calContent.querySelector('#s-cal-list');
+    const cals    = state.calendars || [];
+    const hidden  = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
+
+    if (cals.length) {
+      calList.innerHTML = '';
+      for (const c of cals) {
+        const isVisible = !hidden.includes(c.id);
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;align-items:center;gap:10px;margin-bottom:8px';
+        row.innerHTML = `
+          <span style="width:12px;height:12px;border-radius:50%;display:inline-block;background:${c.backgroundColor};flex-shrink:0"></span>
+          <span style="flex:1;font-size:13px;color:var(--text-primary)">${escapeHtml(c.summary)}</span>
+          <button class="btn btn--ghost btn--sm" data-cal-id="${c.id}" data-visible="${isVisible}">
+            ${isVisible ? 'Skrýt' : 'Zobrazit'}
+          </button>
+        `;
+        row.querySelector('button').addEventListener('click', async (e) => {
+          const btn    = e.currentTarget;
+          const calId  = btn.dataset.calId;
+          const vis    = btn.dataset.visible === 'true';
+          const hiddenList = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
+          if (vis) hiddenList.push(calId);
+          else { const i = hiddenList.indexOf(calId); if (i !== -1) hiddenList.splice(i, 1); }
+          localStorage.setItem('cal-hidden-ids', JSON.stringify(hiddenList));
+          const visibleIds = cals.map(c => c.id).filter(id => !hiddenList.includes(id));
+          await window.api.calendar.saveVisibility(visibleIds).catch(() => {});
+          btn.dataset.visible = String(!vis);
+          btn.textContent = !vis ? 'Skrýt' : 'Zobrazit';
+        });
+        calList.appendChild(row);
+      }
+    } else {
+      calList.textContent = 'Žádné kalendáře nenalezeny.';
+    }
+
+    // Notification timing change
+    calContent.querySelector('#s-notif-mins').addEventListener('change', async (e) => {
+      const min = parseInt(e.target.value, 10);
+      await window.api.calendar.saveNotifMinutes(min).catch(() => {});
+      toast(`Upozornění nastaveno na ${min} minut`);
+    });
+
+    // Sync now
+    const syncBtn    = calContent.querySelector('#s-cal-sync');
+    const syncStatus = calContent.querySelector('#s-sync-status');
+    syncBtn.addEventListener('click', async () => {
+      syncBtn.disabled = true;
+      syncStatus.textContent = 'Synchronizuji…';
+      await window.api.calendar.syncNow().catch(() => {});
+      syncStatus.textContent = `Hotovo — ${new Date().toLocaleTimeString('cs-CZ')}`;
+      syncBtn.disabled = false;
+    });
+  }
 }
