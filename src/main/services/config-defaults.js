@@ -14,8 +14,8 @@ export const DEFAULT_CONFIG = {
     CVUT:     ['čvut', 'cvut', 'diplomka', 'diplomová'],
     Invest:   ['portfolio', 'dividenda', 'akcie', 'etf', 'broker', 't212', 'xtb'],
     Tutoring: ['doučování', 'doucovani', 'student', 'matika', 'fyzika', 'fakturace'],
-    Projekty: ['projekce', 'mvp', 'mac mini', 'cowork'],
+    Project:  ['projekce', 'mvp', 'mac mini', 'cowork'],  // formerly Projekty
     GMVV:     ['gmvv', 'šíma', 'sima', 'zuzi', 'míra', 'mira'],
-    Osobni:   ['linda', 'rodina', 'táta', 'tata', 'brácha', 'bracha', 'terapeut'],
+    Personal: ['linda', 'rodina', 'táta', 'tata', 'brácha', 'bracha', 'terapeut'],  // formerly Osobni
   },
 };

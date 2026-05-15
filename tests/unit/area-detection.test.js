@@ -24,15 +24,15 @@ describe('detectArea', () => {
   it('detects via keyword case-insensitive', () => {
     expect(detectArea('Massivbau 4 zkouška', KEYWORDS, AREAS)).toBe('RWTH');
     expect(detectArea('koupil jsem ETF', KEYWORDS, AREAS)).toBe('Invest');
-    expect(detectArea('Linda mi volala', KEYWORDS, AREAS)).toBe('Osobni');
+    expect(detectArea('Linda mi volala', KEYWORDS, AREAS)).toBe('Personal');
   });
 
   it('returns null when no match', () => {
     expect(detectArea('random text bez klíčových slov', KEYWORDS, AREAS)).toBe(null);
   });
 
-  it('wikilink mapping: Investice → Invest, Osobní → Osobni', () => {
+  it('wikilink mapping: Investice → Invest, Osobní → Personal', () => {
     expect(detectArea('[[Investice/X]]', KEYWORDS, AREAS)).toBe('Invest');
-    expect(detectArea('[[Osobní/X]]', KEYWORDS, AREAS)).toBe('Osobni');
+    expect(detectArea('[[Osobní/X]]', KEYWORDS, AREAS)).toBe('Personal');
   });
 });

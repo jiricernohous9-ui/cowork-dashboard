@@ -7,12 +7,14 @@ const WIKILINK_MAP = {
   'doučování': 'Tutoring',
   'doucovani': 'Tutoring',
   'tutoring': 'Tutoring',
-  'projekty': 'Projekty',
-  'projekce': 'Projekty',
+  'projekty': 'Project',   // old name → new GCal key
+  'projekce': 'Project',
+  'project': 'Project',
   'gmvv': 'GMVV',
-  'osobní': 'Osobni',
-  'osobni': 'Osobni',
-  'rodina': 'Osobni',
+  'osobní': 'Personal',   // old name → new GCal key
+  'osobni': 'Personal',
+  'personal': 'Personal',
+  'rodina': 'Personal',
 };
 
 export function detectArea(text, keywords, validAreas) {

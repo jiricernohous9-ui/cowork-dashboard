@@ -55,20 +55,30 @@ export async function refreshCalendar() {
 // ── Area helpers — GCal calendars as the single source of areas ───────────────
 
 // Convert a GCal calendar to a dashboard area object.
-// Key: diacritics stripped so "ČVUT" → "CVUT", "Osobní" → "Osobni"
-// This keeps backward compat with existing markdown #tags in the vault.
+// Key: emoji + diacritics stripped so "🎓 ČVUT" → "CVUT", "❤️ Personal" → "Personal"
 export function calendarToArea(cal) {
   const key = cal.summary
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')   // strip diacritics
-    .replace(/[^A-Za-z0-9_\-]/g, ''); // strip remaining special chars
+    .replace(/[^A-Za-z0-9_\-]/g, ''); // strip emoji, spaces, special chars
   return { key, label: cal.summary, color: cal.backgroundColor, calendarId: cal.id };
 }
 
+// Returns area calendars only — excludes shared user calendars (email-format IDs)
+// and utility calendars (holidays etc.) that shouldn't appear as dashboard areas.
+function isAreaCalendar(cal) {
+  const id = cal.id;
+  // exclude holiday/utility calendars (contain #holiday@ in ID)
+  if (id.includes('#holiday@')) return false;
+  // exclude foreign shared calendars (email format but not primary, e.g. linda@gmail.com)
+  if (!cal.primary && /^[^@]+@[^.]+\.[^.@]+$/.test(id) && !id.includes('calendar.google.com')) return false;
+  return true;
+}
+
 // Returns areas derived from the current GCal calendar list.
-// Falls back to an empty array if not connected.
+// Falls back to an empty array if GCal not connected.
 export function getAreas() {
-  return (state.calendars || []).map(calendarToArea);
+  return (state.calendars || []).filter(isAreaCalendar).map(calendarToArea);
 }
 
 // Listen for external vault changes and auto-refresh
