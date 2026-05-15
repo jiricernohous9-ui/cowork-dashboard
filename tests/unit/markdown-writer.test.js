@@ -158,6 +158,30 @@ describe('updateTaskField', () => {
   });
 });
 
+describe('updateTaskField — area', () => {
+  const base = '- [ ] My task >2026-05-20 <!-- id:rem-1 -->\n';
+
+  it('adds #area when none exists', () => {
+    const result = updateTaskField(base, 'rem-1', 'area', 'RWTH');
+    expect(result).toContain('#RWTH');
+    expect(result).toContain('<!-- id:rem-1 -->');
+  });
+
+  it('replaces existing #area', () => {
+    const line = '- [ ] My task #Invest <!-- id:rem-2 -->\n';
+    const result = updateTaskField(line, 'rem-2', 'area', 'RWTH');
+    expect(result).toContain('#RWTH');
+    expect(result).not.toContain('#Invest');
+  });
+
+  it('removes #area when set to null', () => {
+    const line = '- [ ] My task #RWTH <!-- id:rem-3 -->\n';
+    const result = updateTaskField(line, 'rem-3', 'area', null);
+    expect(result).not.toContain('#RWTH');
+    expect(result).toContain('<!-- id:rem-3 -->');
+  });
+});
+
 // -----------------------------------------------------------------------
 // addTask
 // -----------------------------------------------------------------------

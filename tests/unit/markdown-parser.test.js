@@ -178,6 +178,12 @@ describe('parseTasks', () => {
     const tasks = parseTasks('# Just a heading\n\nSome paragraph text.\n');
     expect(tasks).toEqual([]);
   });
+
+  it('ignores task-shaped lines that have no <!-- id: comment', () => {
+    const text = '- [ ] Task without id comment\n- [x] Also no id\n';
+    const tasks = parseTasks(text);
+    expect(tasks).toHaveLength(0);
+  });
 });
 
 // -----------------------------------------------------------------------
