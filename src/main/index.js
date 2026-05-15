@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron';
+import { app, BrowserWindow, ipcMain, screen, Notification } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -96,6 +96,8 @@ async function createWindow() {
 app.whenReady().then(async () => {
   const { migrationResult, calendarSync } = await bootstrap();
   cachedMigrationResult = migrationResult;
+  // macOS 10.14+: notification permission is requested automatically by Electron
+  // when the first Notification.show() is called — no explicit requestPermission needed.
   ipcMain.handle('system:firstRun', () => cachedMigrationResult);
   createWindow();
 
