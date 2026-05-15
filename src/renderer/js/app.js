@@ -5,7 +5,7 @@ import { renderReminders } from './views/reminders.js';
 import { renderDeadliny } from './views/deadliny.js';
 import { renderNotes } from './views/notes.js';
 import { renderDashboard } from './views/dashboard.js';
-import { renderDaily } from './views/daily.js';
+import { renderCalendar } from './views/calendar.js';
 import { toast } from './components/toast.js';
 import { renderSettings } from './views/settings.js';
 import { renderSearch } from './views/search.js';
@@ -13,7 +13,7 @@ import { renderArchive } from './views/archive.js';
 import { registerShortcuts } from './shortcuts.js';
 
 registerRoute('dashboard', renderDashboard);
-registerRoute('daily',     renderDaily);
+registerRoute('calendar', renderCalendar);
 registerRoute('reminders', renderReminders);
 registerRoute('deadliny',  renderDeadliny);
 registerRoute('notes',     renderNotes);

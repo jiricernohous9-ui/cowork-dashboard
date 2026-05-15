@@ -3,19 +3,11 @@ import { state, subscribe } from '../state.js';
 
 const TABS = [
   { key: 'dashboard', label: 'Dashboard', icon: '📊' },
-  { key: 'daily',     label: 'Denní',     icon: '🗓' },
+  { key: 'calendar',  label: 'Kalendář',  icon: '🗓' },
   { key: 'reminders', label: 'Reminders', icon: '📋' },
-  { key: 'deadliny',  label: 'Deadliny',  icon: '📅' },
+  { key: 'deadliny',  label: 'Deadliny',  icon: '⏰' },
   { key: 'notes',     label: 'Poznámky',  icon: '📝' },
 ];
-
-function formatDateCs(iso) {
-  const d = new Date(iso + 'T00:00:00');
-  const days = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
-  const months = ['ledna', 'února', 'března', 'dubna', 'května', 'června',
-    'července', 'srpna', 'září', 'října', 'listopadu', 'prosince'];
-  return `${days[d.getDay()]} ${d.getDate()}. ${months[d.getMonth()]} ${d.getFullYear()}`;
-}
 
 function areaCount(areaKey) {
   if (state.storeEnabled) {
@@ -26,8 +18,27 @@ function areaCount(areaKey) {
        + deadliny.filter(d => d.area === areaKey).length;
 }
 
+function updateTopbarDate() {
+  const el = document.getElementById('topbar-date');
+  if (!el) return;
+  const now = new Date();
+  const dayNames = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
+  const [y, m, d] = state.todayIso.split('-');
+  const hours = String(now.getHours()).padStart(2, '0');
+  const mins = String(now.getMinutes()).padStart(2, '0');
+  const secs = String(now.getSeconds()).padStart(2, '0');
+  el.textContent = `${dayNames[now.getDay()]} ${d}/${m}/${y}  ${hours}:${mins}:${secs}`;
+}
+
+let clockStarted = false;
+
 export function renderSidebar() {
   const sidebar = document.getElementById('sidebar');
+
+  if (!clockStarted) {
+    clockStarted = true;
+    setInterval(updateTopbarDate, 1_000);
+  }
 
   const render = () => {
     sidebar.innerHTML = '';
@@ -45,12 +56,16 @@ export function renderSidebar() {
       sidebar.appendChild(btn);
     }
 
+    // ── Bottom section — pushed down by flex spacer ──
+    const bottom = document.createElement('div');
+    bottom.className = 'sidebar__bottom';
+
     const areas = state.config?.areas || [];
     if (areas.length) {
       const label = document.createElement('div');
       label.className = 'sidebar__section-label';
       label.textContent = 'OBLASTI';
-      sidebar.appendChild(label);
+      bottom.appendChild(label);
 
       for (const area of areas) {
         const item = document.createElement('div');
@@ -60,43 +75,42 @@ export function renderSidebar() {
           <span style="color:var(--text-secondary);font-size:13px">${area.label}</span>
           <span class="sidebar__area-count">${count || ''}</span>
         `;
-        sidebar.appendChild(item);
+        bottom.appendChild(item);
       }
     }
 
-    const bottomLabel = document.createElement('div');
-    bottomLabel.className = 'sidebar__section-label';
-    bottomLabel.textContent = 'OSTATNÍ';
-    sidebar.appendChild(bottomLabel);
+    if (state.calendarConnected !== null) {
+      const calEl = document.createElement('div');
+      calEl.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:11px;color:var(--text-muted)';
+      const dot = document.createElement('span');
+      dot.style.cssText = `width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:${state.calendarConnected ? 'var(--urgency-green)' : 'var(--urgency-yellow)'}`;
+      calEl.appendChild(dot);
+      calEl.appendChild(document.createTextNode('Google Calendar'));
+      bottom.appendChild(calEl);
+    }
+
+    // Thin separator before archive/settings
+    const sep = document.createElement('div');
+    sep.style.cssText = 'height:1px;background:var(--border-item);margin:8px 0 6px';
+    bottom.appendChild(sep);
 
     const archiveBtn = document.createElement('button');
     archiveBtn.className = 'sidebar__item' + (state.currentView === 'archive' ? ' is-active' : '');
     archiveBtn.style.cssText = 'font-size:13px;color:var(--text-dimmed)';
     archiveBtn.innerHTML = '<span>🗂</span><span>Archiv</span>';
     archiveBtn.addEventListener('click', () => navigate('archive'));
-    sidebar.appendChild(archiveBtn);
+    bottom.appendChild(archiveBtn);
 
     const settingsBtn = document.createElement('button');
     settingsBtn.className = 'sidebar__item' + (state.currentView === 'settings' ? ' is-active' : '');
-    settingsBtn.style.cssText = 'margin-top:8px;font-size:13px;color:var(--text-dimmed)';
+    settingsBtn.style.cssText = 'font-size:13px;color:var(--text-dimmed)';
     settingsBtn.innerHTML = '<span>⚙</span><span>Nastavení</span>';
     settingsBtn.addEventListener('click', () => navigate('settings'));
-    sidebar.appendChild(settingsBtn);
+    bottom.appendChild(settingsBtn);
 
-    if (state.calendarConnected !== null) {
-      const calEl = document.createElement('div');
-      calEl.style.cssText = 'display:flex;align-items:center;gap:6px;padding:8px 12px 0;font-size:11px;color:var(--text-muted)';
-      const dot = document.createElement('span');
-      dot.style.cssText = `width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:${state.calendarConnected ? 'var(--urgency-green)' : 'var(--urgency-yellow)'}`;
-      calEl.appendChild(dot);
-      calEl.appendChild(document.createTextNode('Google Calendar'));
-      sidebar.appendChild(calEl);
-    }
+    sidebar.appendChild(bottom);
 
-    const dateEl = document.createElement('div');
-    dateEl.className = 'sidebar__date';
-    dateEl.textContent = formatDateCs(state.todayIso);
-    sidebar.appendChild(dateEl);
+    updateTopbarDate();
   };
 
   render();
