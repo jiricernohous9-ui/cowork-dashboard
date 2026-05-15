@@ -41,12 +41,27 @@ function openNoteModal(note, areas) {
           body: modal.querySelector('#n-body').value,
           area: modal.querySelector('#n-area').value || null,
         };
-        if (isNew) await window.api.notes.add(data);
-        else await window.api.notes.update(n.id, data);
+        if (isNew) {
+          if (state.storeEnabled && window.api.store) {
+            await window.api.store.createNote(data);
+          } else {
+            await window.api.notes.add(data);
+          }
+        } else {
+          if (state.storeEnabled && window.api.store) {
+            await window.api.store.updateNote(n.id, data);
+          } else {
+            await window.api.notes.update(n.id, data);
+          }
+        }
         resolve('saved');
       },
       onDelete: isNew ? null : async () => {
-        await window.api.notes.remove(n.id);
+        if (state.storeEnabled && window.api.store) {
+          await window.api.store.removeNote(n.id);
+        } else {
+          await window.api.notes.remove(n.id);
+        }
         resolve('deleted');
       },
     });
@@ -87,8 +102,10 @@ function filterNotes(notes, query) {
 }
 
 export function renderNotes(root) {
-  const { notes, notesGrouped, config } = state;
-  const areas = config.areas;
+  const { config, storeEnabled, storeNotes } = state;
+  // Use vault-backed notes when store is active; fall back to JSON notes
+  const notes    = storeEnabled ? storeNotes : state.notes;
+  const areas    = config.areas;
   const filtered = filterNotes(notes, searchQuery);
 
   root.innerHTML = `

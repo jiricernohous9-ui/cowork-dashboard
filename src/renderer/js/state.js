@@ -5,6 +5,7 @@ export const state = {
   notes: [],
   notesGrouped: { _none: [] },
   storeTasks: [],
+  storeNotes: [],
   storeEnabled: false,
   currentView: 'dashboard',
   filters: { area: 'all' },
@@ -31,6 +32,7 @@ export async function refreshAll() {
   if (window.api.store) {
     state.storeEnabled = true;
     state.storeTasks = await window.api.store.getAllTasks().catch(() => []);
+    state.storeNotes = await window.api.store.getAllNotes().catch(() => []);
   }
   notify();
 }
