@@ -408,10 +408,16 @@ export async function renderDeadliny(root) {
       renderDeadliny(root);
     });
 
+    // ── Apply area filter (from sidebar) ──
+    const areaFilter = state.filters?.area;
+    const areaFiltered = !areaFilter || areaFilter === 'all'
+      ? effectiveDeadliny
+      : effectiveDeadliny.filter(d => d.area === areaFilter);
+
     // ── Apply priority filter ──
     const filtered = prioFilter === 'all'
-      ? effectiveDeadliny
-      : effectiveDeadliny.filter(d => (d.priority || 'normal') === prioFilter);
+      ? areaFiltered
+      : areaFiltered.filter(d => (d.priority || 'normal') === prioFilter);
 
     // ── Render groups (always by date) ──
     const container = root.querySelector('#d-groups');

@@ -103,15 +103,19 @@ function filterNotes(notes, query) {
 }
 
 export function renderNotes(root) {
-  const { config, storeEnabled, storeNotes } = state;
+  const { storeEnabled, storeNotes } = state;
   // Use vault-backed notes when store is active; fall back to JSON notes
   const notes    = storeEnabled ? storeNotes : state.notes;
   const areas    = getAreas();
-  const filtered = filterNotes(notes, searchQuery);
+  const areaFilter = state.filters?.area;
+  const areaFiltered = !areaFilter || areaFilter === 'all'
+    ? notes
+    : notes.filter(n => n.area === areaFilter);
+  const filtered = filterNotes(areaFiltered, searchQuery);
 
   root.innerHTML = `
     <div style="display:flex;justify-content:space-between;margin-bottom:12px;align-items:center">
-      <h2 style="margin:0">Poznámky</h2>
+      <h2 style="margin:0">Notes</h2>
       <button class="btn" id="n-new">+ Nová poznámka</button>
     </div>
     <div style="display:flex;gap:8px;margin-bottom:12px">

@@ -1,5 +1,5 @@
 import { navigate } from '../router.js';
-import { state, subscribe, getAreas } from '../state.js';
+import { state, subscribe, notify, getAreas } from '../state.js';
 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c =>
@@ -16,10 +16,10 @@ function calDisplayName(summary) {
 
 const TABS = [
   { key: 'dashboard', label: 'Dashboard', icon: '📊' },
-  { key: 'calendar',  label: 'Kalendář',  icon: '🗓' },
+  { key: 'calendar',  label: 'Calendar',  icon: '🗓' },
   { key: 'reminders', label: 'Reminders', icon: '📋' },
-  { key: 'deadliny',  label: 'Deadliny',  icon: '⏰' },
-  { key: 'notes',     label: 'Poznámky',  icon: '📝' },
+  { key: 'deadliny',  label: 'Deadlines', icon: '⏰' },
+  { key: 'notes',     label: 'Notes',     icon: '📝' },
 ];
 
 function areaCount(areaKey) {
@@ -83,6 +83,24 @@ export function renderSidebar() {
       label.textContent = 'OBLASTI';
       bottom.appendChild(label);
 
+      // "All" — clears the area filter
+      const allItem = document.createElement('div');
+      allItem.className = 'sidebar__cal-item' + (state.filters.area === 'all' ? ' is-active' : '');
+      allItem.style.cssText = 'cursor:pointer';
+      const allDot = document.createElement('span');
+      allDot.className = 'sidebar__cal-dot';
+      allDot.style.background = 'var(--text-muted)';
+      const allName = document.createElement('span');
+      allName.className = 'sidebar__cal-name';
+      allName.textContent = 'All';
+      allItem.appendChild(allDot);
+      allItem.appendChild(allName);
+      allItem.addEventListener('click', () => {
+        state.filters = { ...state.filters, area: 'all' };
+        notify();
+      });
+      bottom.appendChild(allItem);
+
       const hiddenIds = JSON.parse(localStorage.getItem('cal-hidden-ids') || '[]');
 
       for (const area of areas) {
@@ -90,7 +108,8 @@ export function renderSidebar() {
         const count = areaCount(area.key);
 
         const item = document.createElement('div');
-        item.className = 'sidebar__cal-item' + (isHidden ? ' is-hidden' : '');
+        const isSelected = state.filters.area === area.key;
+        item.className = 'sidebar__cal-item' + (isHidden ? ' is-hidden' : '') + (isSelected ? ' is-active' : '');
 
         // Coloured dot — click toggles GCal calendar visibility
         const dot = document.createElement('span');
@@ -124,10 +143,10 @@ export function renderSidebar() {
         item.appendChild(nameSpan);
         item.appendChild(countSpan);
 
-        // Row click → navigate to reminders filtered by this area
+        // Row click → filter by this area across all pages
         item.addEventListener('click', () => {
           state.filters = { ...state.filters, area: area.key };
-          navigate('reminders');
+          notify();
         });
 
         bottom.appendChild(item);

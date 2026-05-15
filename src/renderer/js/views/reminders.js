@@ -126,8 +126,7 @@ export function renderReminders(root) {
 
   root.innerHTML = `
     <div class="kanban">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-        <div class="kanban__filters" id="rem-filters"></div>
+      <div style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:16px">
         <button class="btn btn--sm" id="rem-add">+ Nová reminder</button>
       </div>
       <div class="kanban__cols">
@@ -137,20 +136,6 @@ export function renderReminders(root) {
       </div>
     </div>
   `;
-
-  const filtersEl = root.querySelector('#rem-filters');
-  const allChip = document.createElement('span');
-  allChip.className = 'chip' + (filters.area === 'all' ? ' is-active' : '');
-  allChip.textContent = 'Vše';
-  allChip.addEventListener('click', () => { state.filters.area = 'all'; renderReminders(root); });
-  filtersEl.appendChild(allChip);
-  for (const a of areas) {
-    const chip = document.createElement('span');
-    chip.className = 'chip' + (filters.area === a.key ? ' is-active' : '');
-    chip.textContent = a.label;
-    chip.addEventListener('click', () => { state.filters.area = a.key; renderReminders(root); });
-    filtersEl.appendChild(chip);
-  }
 
   for (const colEl of root.querySelectorAll('.kanban__col')) {
     const status = colEl.dataset.status;
