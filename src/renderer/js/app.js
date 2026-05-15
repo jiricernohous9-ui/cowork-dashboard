@@ -9,6 +9,7 @@ import { renderDaily } from './views/daily.js';
 import { toast } from './components/toast.js';
 import { renderSettings } from './views/settings.js';
 import { renderSearch } from './views/search.js';
+import { registerShortcuts } from './shortcuts.js';
 
 registerRoute('dashboard', renderDashboard);
 registerRoute('daily',     renderDaily);
@@ -22,6 +23,7 @@ registerRoute('search',    renderSearch);
   await refreshAll();
   renderSidebar();
   navigate('dashboard');
+  registerShortcuts();
 
   try {
     const mig = await window.api.system.firstRun();
