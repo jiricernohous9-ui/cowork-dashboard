@@ -76,6 +76,14 @@ export class CalendarSync extends EventEmitter {
   getCalendars() { return this._calendars; }
   getEvents()    { return this._events; }
 
+  setVisibility(visibleIds) {
+    this._visibleIds = visibleIds;
+  }
+
+  setNotifMinutes(minutes) {
+    this._notifMinutes = minutes;
+  }
+
   // ── Private ─────────────────────────────────────────────────────────────────
 
   async _loadConfig() {

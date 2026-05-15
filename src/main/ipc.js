@@ -87,7 +87,7 @@ export function registerIpc({ reminders, deadliny, notes, config, store, calenda
     if (!cfg.calendar) cfg.calendar = {};
     cfg.calendar.visibleCalendarIds = visibleIds;
     await config.save(cfg);
-    calendarSync._visibleIds = visibleIds;
+    calendarSync.setVisibility(visibleIds);
     await calendarSync.pollNow();
   });
   ipcMain.handle('calendar:saveNotifMinutes', async (_e, minutes) => {
@@ -95,7 +95,7 @@ export function registerIpc({ reminders, deadliny, notes, config, store, calenda
     if (!cfg.calendar) cfg.calendar = {};
     cfg.calendar.notificationMinutesBefore = minutes;
     await config.save(cfg);
-    calendarSync._notifMinutes = minutes;
+    calendarSync.setNotifMinutes(minutes);
   });
 
   // Store-backed handlers (markdown-based API)

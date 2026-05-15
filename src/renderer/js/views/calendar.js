@@ -8,12 +8,14 @@ import { getWeekDates, getMonthGrid, DAYS_CS } from './daily.js';
 // ── Lazy state refs (avoid module-level window access for tests) ──────────────
 let _state       = null;
 let _refreshAll  = null;
+let _subscribe   = null;
 
 async function getState() {
   if (_state) return _state;
   const m = await import('../state.js');
   _state      = m.state;
   _refreshAll = m.refreshAll;
+  _subscribe  = m.subscribe;
   return _state;
 }
 
@@ -866,6 +868,16 @@ export async function renderCalendar(root) {
     if (mode === 'day' || mode === 'week') {
       attachDragHandlers(content, freshState);
     }
+  }
+
+  // Subscribe to state so background polls refresh the view
+  if (_subscribe) {
+    let rendering = false;
+    _subscribe(() => {
+      if (rendering || (_state?.currentView !== 'calendar')) return;
+      rendering = true;
+      renderContent().finally(() => { rendering = false; });
+    });
   }
 
   await renderContent();
