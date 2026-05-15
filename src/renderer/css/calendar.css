@@ -1,0 +1,150 @@
+/* ── Calendar view container ───────────────────────────────────────────────── */
+.cal-view { display: flex; flex-direction: column; height: calc(100vh - 40px); }
+
+/* ── Header ─────────────────────────────────────────────────────────────────── */
+.cal-header {
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 10px; flex-shrink: 0;
+}
+.cal-header__title { flex: 1; font-size: 18px; font-weight: 700; }
+.cal-header__today-btn { white-space: nowrap; }
+
+/* ── Calendar chip strip (toggle calendar visibility) ───────────────────────── */
+.cal-chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; flex-shrink: 0; }
+.cal-chip {
+  display: flex; align-items: center; gap: 5px;
+  padding: 3px 10px; border-radius: 12px; font-size: 11px;
+  cursor: pointer; border: 1.5px solid transparent;
+  background: var(--bg-card); color: var(--text-secondary);
+  transition: opacity 0.15s;
+}
+.cal-chip.is-hidden { opacity: 0.35; }
+.cal-chip__dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* ── Week column headers (week view only) ───────────────────────────────────── */
+.cal-week-header {
+  display: grid; flex-shrink: 0;
+  border-bottom: 1px solid var(--border-item);
+}
+.cal-week-header--7 { grid-template-columns: 52px repeat(7, 1fr); }
+.cal-week-col-hdr { padding: 8px 4px; text-align: center; }
+.cal-week-col-hdr__name {
+  font-size: 10px; color: var(--text-dimmed);
+  text-transform: uppercase; letter-spacing: 0.4px; font-weight: 600;
+}
+.cal-week-col-hdr__num {
+  font-size: 22px; font-weight: 700; color: var(--text-secondary);
+  width: 36px; height: 36px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; margin: 2px auto 0;
+}
+.cal-week-col-hdr__num--today { background: var(--accent); color: #1c1c1e; }
+
+/* ── All-day events strip ────────────────────────────────────────────────────── */
+.cal-allday {
+  display: grid; flex-shrink: 0;
+  border-bottom: 1px solid var(--border-item);
+  min-height: 28px;
+}
+.cal-allday--day  { grid-template-columns: 52px 1fr; }
+.cal-allday--week { grid-template-columns: 52px repeat(7, 1fr); }
+.cal-allday__label {
+  padding: 4px 8px; font-size: 10px;
+  color: var(--text-dimmed); text-align: right;
+  line-height: 20px; user-select: none;
+}
+.cal-allday__col { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px 2px; }
+.cal-allday-event {
+  font-size: 11px; padding: 2px 6px; border-radius: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: #fff; cursor: pointer; max-width: 100%;
+}
+.cal-allday-event:hover { filter: brightness(1.2); }
+
+/* ── Scrollable timeline ─────────────────────────────────────────────────────── */
+.cal-scroll { flex: 1; overflow-y: auto; position: relative; }
+
+/* Grid: time-labels column + day column(s) */
+.cal-grid { display: grid; }
+.cal-grid--day  { grid-template-columns: 52px 1fr; }
+.cal-grid--week { grid-template-columns: 52px repeat(7, 1fr); }
+
+/* ── Time labels ──────────────────────────────────────────────────────────────── */
+.cal-times { }
+.cal-time-label {
+  height: 60px; /* 1 hour = 60px → 1 min = 1px */
+  display: flex; align-items: flex-start; justify-content: flex-end;
+  padding-right: 8px; padding-top: 2px;
+  font-size: 10px; color: var(--text-dimmed); letter-spacing: 0.3px;
+  box-sizing: border-box; user-select: none;
+}
+.cal-time-label:first-child { color: transparent; } /* hide midnight "0:00" */
+
+/* ── Day columns ──────────────────────────────────────────────────────────────── */
+.cal-col {
+  position: relative;
+  border-left: 1px solid var(--border-item);
+  height: 1440px; /* 24 h × 60 px */
+}
+.cal-col.is-today { background: rgba(255,214,10,0.018); }
+.cal-col__hour {
+  position: absolute; left: 0; right: 0;
+  height: 60px; border-bottom: 1px solid rgba(255,255,255,0.04);
+  box-sizing: border-box; pointer-events: none;
+}
+.cal-col__hour--half {
+  position: absolute; left: 0; right: 0;
+  height: 0; border-bottom: 1px dashed rgba(255,255,255,0.025);
+  pointer-events: none;
+}
+
+/* ── Current-time indicator ──────────────────────────────────────────────────── */
+.cal-now-line {
+  position: absolute; left: 0; right: 0; height: 2px;
+  background: var(--urgency-red); z-index: 10; pointer-events: none;
+}
+.cal-now-line::before {
+  content: '';
+  position: absolute; left: -5px; top: -4px;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: var(--urgency-red);
+}
+
+/* ── Event blocks ────────────────────────────────────────────────────────────── */
+.cal-event {
+  position: absolute;
+  border-radius: 4px; padding: 3px 5px;
+  overflow: hidden; cursor: pointer;
+  user-select: none; box-sizing: border-box;
+  font-size: 11px; line-height: 1.35; color: #fff;
+  transition: filter 0.1s, box-shadow 0.1s;
+  min-height: 20px;
+}
+.cal-event:hover { filter: brightness(1.18); box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+.cal-event.is-dragging { opacity: 0.4; pointer-events: none; }
+.cal-event__title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-event__time  { font-size: 10px; opacity: 0.85; margin-top: 1px; }
+.cal-event__handle {
+  position: absolute; bottom: 0; left: 0; right: 0;
+  height: 5px; cursor: ns-resize;
+  background: rgba(255,255,255,0.25);
+  border-radius: 0 0 4px 4px;
+}
+
+/* ── Drag ghost (shown during move) ─────────────────────────────────────────── */
+.cal-drag-ghost {
+  position: fixed; pointer-events: none; z-index: 100;
+  border-radius: 4px; padding: 3px 6px;
+  background: rgba(66,133,244,0.85);
+  color: #fff; font-size: 11px; font-weight: 600;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.5);
+  white-space: nowrap;
+}
+
+/* ── Snap preview (shown during drag over timeline) ─────────────────────────── */
+.cal-snap-preview {
+  position: absolute; left: 2px; right: 2px;
+  border: 2px dashed rgba(255,255,255,0.5);
+  border-radius: 4px; pointer-events: none;
+  background: rgba(255,255,255,0.06); z-index: 9;
+}
