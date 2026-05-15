@@ -115,11 +115,13 @@ function buildEventEl(ev, colEl, openModal) {
   el.dataset.startMin = startMins;
   el.dataset.endMin   = endMins;
 
+  const bgColor = ev.calendarColor || '#4285F4';
   el.style.top        = `${startMins * PX_PER_MIN}px`;
   el.style.height     = `${Math.max(durMins * PX_PER_MIN, MIN_EVENT_H)}px`;
   el.style.left       = `${leftPct + 0.5}%`;
   el.style.right      = `${rightPct + 0.5}%`;
-  el.style.background = ev.calendarColor || '#4285F4';
+  el.style.background = bgColor;
+  el.style.color      = contrastColor(bgColor);
 
   const showTime = durMins * PX_PER_MIN >= 40;
   el.innerHTML = `
@@ -210,6 +212,18 @@ function attachNowLine(colEl, todayIso, currentIso) {
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c =>
     ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+// ── Contrast text colour based on background ──────────────────────────────────
+// Returns '#000' for light backgrounds (e.g. yellow), '#fff' for dark ones.
+function contrastColor(hex) {
+  const c = (hex || '#4285F4').replace('#', '');
+  if (c.length < 6) return '#fff';
+  const r = parseInt(c.slice(0, 2), 16);
+  const g = parseInt(c.slice(2, 4), 16);
+  const b = parseInt(c.slice(4, 6), 16);
+  // Perceived luminance (YIQ formula)
+  return (r * 299 + g * 587 + b * 114) / 1000 >= 140 ? '#1c1c1e' : '#fff';
 }
 
 // ── Day view renderer ─────────────────────────────────────────────────────────
@@ -357,7 +371,9 @@ function renderAllDayStrip(root, allDayEvents, mode, dates, openEventModal) {
 function buildAllDayEl(ev, openEventModal) {
   const el = document.createElement('div');
   el.className = 'cal-allday-event';
-  el.style.background = ev.calendarColor || '#4285F4';
+  const bg = ev.calendarColor || '#4285F4';
+  el.style.background = bg;
+  el.style.color = contrastColor(bg);
   el.textContent = ev.summary;
   el.addEventListener('click', () => openEventModal(ev));
   return el;
@@ -744,7 +760,9 @@ async function renderMonthCalMode(root, year, month, setMonth, switchToDay, open
     for (const ev of visible) {
       const pill = document.createElement('div');
       pill.className = 'gcal-event';
-      pill.style.cssText = `background:${ev.calendarColor};color:#fff`;
+      const pillBg = ev.calendarColor || '#4285F4';
+      pill.style.background = pillBg;
+      pill.style.color = contrastColor(pillBg);
       pill.textContent = ev.summary;
       pill.addEventListener('click', (e) => { e.stopPropagation(); openEventModal(ev); });
       cell.appendChild(pill);

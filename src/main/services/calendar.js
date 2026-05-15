@@ -130,7 +130,8 @@ export async function listCalendars() {
   const res = await cal.calendarList.list({ minAccessRole: 'reader' });
   return (res.data.items || []).map(c => ({
     id: c.id,
-    summary: c.summary || c.id,
+    // summaryOverride takes precedence — set by calendarList.patch for classroom calendars
+    summary: c.summaryOverride || c.summary || c.id,
     backgroundColor: c.backgroundColor || '#4285F4',
     foregroundColor: c.foregroundColor || '#ffffff',
     primary: !!c.primary,

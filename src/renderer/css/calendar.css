@@ -116,7 +116,8 @@
   border-radius: 4px; padding: 3px 5px;
   overflow: hidden; cursor: pointer;
   user-select: none; box-sizing: border-box;
-  font-size: 11px; line-height: 1.35; color: #fff;
+  font-size: 11px; line-height: 1.35;
+  /* color set dynamically in JS via contrastColor() */
   transition: filter 0.1s, box-shadow 0.1s;
   min-height: 20px;
 }
