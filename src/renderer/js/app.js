@@ -25,6 +25,12 @@ registerRoute('search',    renderSearch);
   navigate('dashboard');
   registerShortcuts();
 
+  // Wire topbar search button
+  document.getElementById('topbar-search').addEventListener('click', async () => {
+    await navigate('search');
+    document.querySelector('#view .input')?.focus();
+  });
+
   try {
     const mig = await window.api.system.firstRun();
     if (mig && mig.migrated) {
