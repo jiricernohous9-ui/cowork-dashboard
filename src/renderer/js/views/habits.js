@@ -590,7 +590,7 @@ function buildHeatmap(habit, log, todayIso) {
   // Build rows indexed by day-of-week (0=Mon, 6=Sun)
   const rows = Array.from({ length: 7 }, () => []);
 
-  for (let i = 90; i >= 0; i--) {
+  for (let i = 89; i >= 0; i--) {
     const date = daysAgo(todayIso, i);
     const d = new Date(date + 'T12:00:00');
     const dayOfWeek = (d.getDay() + 6) % 7;
@@ -791,6 +791,7 @@ function openHabitModal(habit, container, allHabits, log, todayIso) {
         : current.map(x => x.id === updated.id ? updated : x);
 
       await window.api.habits.saveHabits(newList);
+      document.querySelector('.modal')?.remove();
       await reloadAndRenderToday(container, todayIso);
     },
   });
