@@ -1,0 +1,483 @@
+/* ── Habits layout ────────────────────────────────────────────── */
+.habits-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+}
+
+.habits-tabs {
+  display: flex;
+  gap: 2px;
+  padding: 14px 20px 0;
+  border-bottom: 1px solid var(--border-item);
+  flex-shrink: 0;
+}
+
+.habits-tab {
+  padding: 7px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+}
+
+.habits-tab:hover { color: var(--text-primary); }
+.habits-tab.is-active {
+  color: var(--text-primary);
+  border-bottom-color: var(--accent);
+}
+
+.habits-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px 32px;
+}
+
+/* ── Today header ─────────────────────────────────────────────── */
+.habits-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.habits-header__date {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.habits-header__add {
+  font-size: 12px;
+  padding: 5px 12px;
+}
+
+.habits-score {
+  margin-bottom: 18px;
+}
+
+.habits-score__label {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 5px;
+}
+
+.habits-score__bar {
+  height: 5px;
+  background: var(--bg-card);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.habits-score__fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 3px;
+  transition: width 0.4s ease;
+}
+
+/* ── Section labels (Ráno / Odpoledne / Večer) ────────────────── */
+.habits-section-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  padding: 12px 0 6px;
+}
+
+/* ── Habit row ────────────────────────────────────────────────── */
+.habits-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-item);
+  cursor: default;
+}
+
+.habits-row:last-child { border-bottom: none; }
+
+.habits-row__check {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--border-item);
+  background: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  transition: background 0.15s, border-color 0.15s;
+  color: transparent;
+}
+
+.habits-row__check:hover { border-color: var(--accent); }
+.habits-row__check.is-done {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #000;
+}
+.habits-row__check.is-skipped {
+  background: #ff9f0a33;
+  border-color: #ff9f0a;
+  color: #ff9f0a;
+  font-size: 11px;
+}
+.habits-row__check.is-paused {
+  background: var(--bg-card);
+  border-color: var(--border-item);
+  color: var(--text-muted);
+  font-size: 11px;
+  cursor: default;
+}
+
+.habits-row__counter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 30px;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.habits-row__counter-val {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.habits-row__counter-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-item);
+  background: none;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: background 0.12s, color 0.12s;
+}
+.habits-row__counter-btn:hover { background: var(--accent); color: #000; border-color: var(--accent); }
+
+.habits-row__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.habits-row__content {
+  flex: 1;
+  min-width: 0;
+}
+
+.habits-row__name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.habits-row__name.is-done { color: var(--text-muted); }
+
+.habits-row__sub {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+.habits-row__milestone {
+  font-size: 10px;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+/* ── Mini bars (7-day) ────────────────────────────────────────── */
+.habits-row__bars {
+  display: flex;
+  gap: 2px;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.habits-row__bar {
+  width: 5px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* ── Skip button ──────────────────────────────────────────────── */
+.habits-row__skip {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid var(--border-item);
+  background: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.habits-row__skip:hover { background: #ff9f0a33; border-color: #ff9f0a; color: #ff9f0a; }
+.habits-row__skip.is-used { background: #ff9f0a22; border-color: #ff9f0a88; color: #ff9f0a; cursor: default; }
+
+/* ── Statistics tab ───────────────────────────────────────────── */
+.habits-stats-summary {
+  display: flex;
+  gap: 24px;
+  padding: 12px 0 20px;
+  border-bottom: 1px solid var(--border-item);
+  margin-bottom: 16px;
+}
+
+.habits-stats-summary__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.habits-stats-summary__val {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.habits-stats-summary__label {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.habits-stat {
+  border-bottom: 1px solid var(--border-item);
+}
+
+.habits-stat:last-child { border-bottom: none; }
+
+.habits-stat__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 0;
+  cursor: pointer;
+  user-select: none;
+}
+
+.habits-stat__toggle {
+  font-size: 10px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  width: 14px;
+  text-align: center;
+  transition: transform 0.15s;
+}
+.habits-stat__toggle.is-open { transform: rotate(90deg); }
+
+.habits-stat__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.habits-stat__name {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.habits-stat__streak {
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.habits-stat__mini-heat {
+  display: flex;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.habits-stat__mini-cell {
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+}
+
+.habits-stat__rate {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  min-width: 32px;
+  text-align: right;
+}
+
+.habits-stat__body {
+  padding: 0 0 14px 24px;
+}
+
+.habits-heatmap {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.habits-heatmap__row {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+
+.habits-heatmap__day-label {
+  font-size: 9px;
+  color: var(--text-muted);
+  width: 16px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.habits-heatmap__cell {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+/* ── Add/Edit modal form ──────────────────────────────────────── */
+.habits-modal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.habits-modal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.habits-modal-row label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.habits-modal-row .input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.habits-radio-group {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.habits-radio-option {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.habits-color-swatches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.habits-color-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: border-color 0.12s, transform 0.12s;
+}
+
+.habits-color-swatch.is-selected {
+  border-color: var(--text-primary);
+  transform: scale(1.15);
+}
+
+.habits-time-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.habits-danger-btn {
+  margin-top: 8px;
+  background: none;
+  border: 1px solid #ff453a;
+  color: #ff453a;
+  font-size: 12px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.habits-danger-btn:hover { background: #ff453a22; }
+
+/* ── Note popover ─────────────────────────────────────────────── */
+.habits-note-popover {
+  position: fixed;
+  z-index: 1000;
+  background: var(--bg-card);
+  border: 1px solid var(--border-item);
+  border-radius: 10px;
+  padding: 10px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 220px;
+}
+
+.habits-note-popover textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: none;
+  font-size: 12px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border-item);
+  border-radius: 6px;
+  color: var(--text-primary);
+  padding: 6px 8px;
+  font-family: inherit;
+}
+
+.habits-note-popover__actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}

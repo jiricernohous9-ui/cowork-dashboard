@@ -9,17 +9,18 @@ function esc(s) {
 /** Shorten calendar display name: strip email domain, trim long strings */
 function calDisplayName(summary) {
   let name = summary;
-  if (name.includes('@')) name = name.split('@')[0]; // strip @domain.com
+  if (name.includes('@')) name = name.split('@')[0];
   if (name.length > 18) name = name.slice(0, 17) + '…';
   return name;
 }
 
 const TABS = [
   { key: 'dashboard', label: 'Dashboard', icon: '📊' },
-  { key: 'calendar',  label: 'Calendar',  icon: '🗓' },
-  { key: 'reminders', label: 'Reminders', icon: '📋' },
-  { key: 'deadliny',  label: 'Deadlines', icon: '⏰' },
-  { key: 'notes',     label: 'Notes',     icon: '📝' },
+  { key: 'calendar',  label: 'Calendar',  icon: '🗓'  },
+  { key: 'reminders', label: 'Reminders', icon: '📋'  },
+  { key: 'deadliny',  label: 'Deadlines', icon: '⏰'  },
+  { key: 'notes',     label: 'Notes',     icon: '📝'  },
+  { key: 'habits',    label: 'Návyky',    icon: '🏃'  },
 ];
 
 function areaCount(areaKey) {
@@ -38,12 +39,13 @@ function updateTopbarDate() {
   const dayNames = ['ne', 'po', 'út', 'st', 'čt', 'pá', 'so'];
   const [y, m, d] = state.todayIso.split('-');
   const hours = String(now.getHours()).padStart(2, '0');
-  const mins = String(now.getMinutes()).padStart(2, '0');
-  const secs = String(now.getSeconds()).padStart(2, '0');
+  const mins  = String(now.getMinutes()).padStart(2, '0');
+  const secs  = String(now.getSeconds()).padStart(2, '0');
   el.textContent = `${dayNames[now.getDay()]} ${d}/${m}/${y}  ${hours}:${mins}:${secs}`;
 }
 
 let clockStarted = false;
+let isCollapsed = localStorage.getItem('sidebar-collapsed') === '1';
 
 export function renderSidebar() {
   const sidebar = document.getElementById('sidebar');
@@ -55,27 +57,43 @@ export function renderSidebar() {
 
   const render = () => {
     sidebar.innerHTML = '';
+    sidebar.classList.toggle('is-collapsed', isCollapsed);
 
+    // ── Title row + collapse toggle ────────────────────────────────────────
     const title = document.createElement('div');
     title.className = 'sidebar__title';
-    title.textContent = 'Cowork OS';
+    title.innerHTML = `
+      <span class="sidebar__title-text">Cowork OS</span>
+      <button class="sidebar__toggle" title="${isCollapsed ? 'Rozbalit sidebar' : 'Sbalit sidebar'}">
+        ${isCollapsed ? '›' : '‹'}
+      </button>
+    `;
+    title.querySelector('.sidebar__toggle').addEventListener('click', (e) => {
+      e.stopPropagation();
+      isCollapsed = !isCollapsed;
+      localStorage.setItem('sidebar-collapsed', isCollapsed ? '1' : '0');
+      render();
+    });
     sidebar.appendChild(title);
 
+    // ── Main nav tabs ──────────────────────────────────────────────────────
     for (const tab of TABS) {
       const btn = document.createElement('button');
       btn.className = 'sidebar__item' + (state.currentView === tab.key ? ' is-active' : '');
-      btn.innerHTML = `<span>${tab.icon}</span><span>${tab.label}</span>`;
+      btn.title = isCollapsed ? tab.label : '';
+      btn.innerHTML = `
+        <span class="sidebar__item-icon">${tab.icon}</span>
+        <span class="sidebar__item-label">${tab.label}</span>
+      `;
       btn.addEventListener('click', () => navigate(tab.key));
       sidebar.appendChild(btn);
     }
 
-    // ── Bottom section — pushed down by flex spacer ──
+    // ── Bottom section — pushed down by flex spacer ────────────────────────
     const bottom = document.createElement('div');
     bottom.className = 'sidebar__bottom';
 
-    // ── OBLASTI — single unified section, driven by GCal calendars ──────────
-    // Dot click → toggle calendar visibility in calendar view
-    // Row click → filter tasks by area in reminders view
+    // ── OBLASTI ────────────────────────────────────────────────────────────
     const areas = getAreas();
     if (areas.length) {
       const label = document.createElement('div');
@@ -83,9 +101,10 @@ export function renderSidebar() {
       label.textContent = 'OBLASTI';
       bottom.appendChild(label);
 
-      // "All" — clears the area filter
+      // "All" row
       const allItem = document.createElement('div');
       allItem.className = 'sidebar__cal-item' + (state.filters.area === 'all' ? ' is-active' : '');
+      allItem.title = isCollapsed ? 'Vše' : '';
       allItem.style.cssText = 'cursor:pointer';
       const allDot = document.createElement('span');
       allDot.className = 'sidebar__cal-dot';
@@ -106,10 +125,13 @@ export function renderSidebar() {
       for (const area of areas) {
         const isHidden = hiddenIds.includes(area.calendarId);
         const count = areaCount(area.key);
+        const isSelected = state.filters.area === area.key;
 
         const item = document.createElement('div');
-        const isSelected = state.filters.area === area.key;
-        item.className = 'sidebar__cal-item' + (isHidden ? ' is-hidden' : '') + (isSelected ? ' is-active' : '');
+        item.className = 'sidebar__cal-item'
+          + (isHidden   ? ' is-hidden'  : '')
+          + (isSelected ? ' is-active'  : '');
+        item.title = isCollapsed ? area.label : '';
 
         // Coloured dot — click toggles GCal calendar visibility
         const dot = document.createElement('span');
@@ -128,7 +150,7 @@ export function renderSidebar() {
           item.classList.toggle('is-hidden', hidden.includes(area.calendarId));
         });
 
-        // Area name — truncated, full name in tooltip
+        // Area name
         const nameSpan = document.createElement('span');
         nameSpan.className = 'sidebar__cal-name';
         nameSpan.textContent = calDisplayName(area.label);
@@ -143,7 +165,6 @@ export function renderSidebar() {
         item.appendChild(nameSpan);
         item.appendChild(countSpan);
 
-        // Row click → filter by this area across all pages
         item.addEventListener('click', () => {
           state.filters = { ...state.filters, area: area.key };
           notify();
@@ -152,14 +173,20 @@ export function renderSidebar() {
         bottom.appendChild(item);
       }
     } else if (!state.calendarConnected) {
-      // GCal not connected — show hint
-      const hint = document.createElement('div');
-      hint.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:11px;color:var(--text-muted)';
-      const dot = document.createElement('span');
-      dot.style.cssText = 'width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:var(--urgency-yellow)';
-      hint.appendChild(dot);
-      hint.appendChild(document.createTextNode('Připoj Google Calendar'));
-      bottom.appendChild(hint);
+      if (!isCollapsed) {
+        const hint = document.createElement('div');
+        hint.style.cssText = 'display:flex;align-items:center;gap:6px;padding:6px 12px 2px;font-size:11px;color:var(--text-muted)';
+        const dot = document.createElement('span');
+        dot.style.cssText = 'width:6px;height:6px;border-radius:50%;display:inline-block;flex-shrink:0;background:var(--urgency-yellow)';
+        hint.appendChild(dot);
+        hint.appendChild(document.createTextNode('Připoj Google Calendar'));
+        bottom.appendChild(hint);
+      } else {
+        const dot = document.createElement('div');
+        dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:var(--urgency-yellow);margin:8px auto 0';
+        dot.title = 'Připoj Google Calendar';
+        bottom.appendChild(dot);
+      }
     }
 
     // Thin separator before archive/settings
@@ -170,19 +197,20 @@ export function renderSidebar() {
     const archiveBtn = document.createElement('button');
     archiveBtn.className = 'sidebar__item' + (state.currentView === 'archive' ? ' is-active' : '');
     archiveBtn.style.cssText = 'font-size:13px;color:var(--text-dimmed)';
-    archiveBtn.innerHTML = '<span>🗂</span><span>Archiv</span>';
+    archiveBtn.title = isCollapsed ? 'Archiv' : '';
+    archiveBtn.innerHTML = '<span class="sidebar__item-icon">🗂</span><span class="sidebar__item-label">Archiv</span>';
     archiveBtn.addEventListener('click', () => navigate('archive'));
     bottom.appendChild(archiveBtn);
 
     const settingsBtn = document.createElement('button');
     settingsBtn.className = 'sidebar__item' + (state.currentView === 'settings' ? ' is-active' : '');
     settingsBtn.style.cssText = 'font-size:13px;color:var(--text-dimmed)';
-    settingsBtn.innerHTML = '<span>⚙</span><span>Nastavení</span>';
+    settingsBtn.title = isCollapsed ? 'Nastavení' : '';
+    settingsBtn.innerHTML = '<span class="sidebar__item-icon">⚙</span><span class="sidebar__item-label">Nastavení</span>';
     settingsBtn.addEventListener('click', () => navigate('settings'));
     bottom.appendChild(settingsBtn);
 
     sidebar.appendChild(bottom);
-
     updateTopbarDate();
   };
 
