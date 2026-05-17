@@ -79,8 +79,11 @@ async function bootstrap() {
 }
 
 function scheduleHabitReminders(habitsService) {
-  const now      = new Date();
-  const todayIso = now.toISOString().slice(0, 10);
+  const now = new Date();
+  const y   = now.getFullYear();
+  const m   = String(now.getMonth() + 1).padStart(2, '0');
+  const d   = String(now.getDate()).padStart(2, '0');
+  const todayIso = `${y}-${m}-${d}`;
 
   habitsService.getAll().then(({ habits }) => {
     for (const h of habits) {
