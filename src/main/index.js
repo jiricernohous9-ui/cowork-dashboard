@@ -63,6 +63,8 @@ async function bootstrap() {
     console.error('[MarkdownStore] watcher error:', err);
   });
 
+  scheduleHabitReminders(habits);
+
   const calendarSync = new CalendarSync();
   // Start non-blocking — if no credentials yet it's a no-op
   calendarSync.start().catch(err => console.error('[CalendarSync] start failed:', err));
@@ -74,6 +76,34 @@ async function bootstrap() {
 
   registerIpc({ reminders, deadliny, notes, config, store, calendarSync, tasksSync, habits });
   return { migrationResult, calendarSync };
+}
+
+function scheduleHabitReminders(habitsService) {
+  const now      = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+
+  habitsService.getAll().then(({ habits }) => {
+    for (const h of habits) {
+      if (h.archivedAt) continue;
+      if (!h.reminderEnabled || !h.reminderTime) continue;
+
+      const fireAt = new Date(`${todayIso}T${h.reminderTime}:00`);
+      const delay  = fireAt.getTime() - now.getTime();
+      if (delay < 0) continue;
+
+      setTimeout(async () => {
+        const { log } = await habitsService.getAll();
+        if (log[todayIso]?.[h.id]?.status === 'done') return;
+
+        const notif = new Notification({
+          title: `${h.icon || '🏃'} ${h.name}`,
+          body:  'Nezapomeň dnes!',
+          silent: false,
+        });
+        notif.show();
+      }, delay);
+    }
+  }).catch(err => console.error('[Habits] reminder scheduling failed:', err));
 }
 
 async function createWindow() {
