@@ -12,6 +12,8 @@ import { migrate } from './services/migration.js';
 import { registerIpc } from './ipc.js';
 import { MarkdownStore } from './markdown/markdown-store.js';
 import { CalendarSync } from './services/calendar-sync.js';
+import { TasksSync } from './services/tasks-sync.js';
+import { Habits } from './services/habits.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -41,6 +43,7 @@ async function bootstrap() {
   const reminders = new Reminders(storage);
   const deadliny = new Deadliny(storage);
   const notes = new Notes(storage, cfg);
+  const habits = new Habits(storage);
 
   const vaultDir = cfg.vaultPath ?? path.join(os.homedir(), 'Cowork OS');
   const store = new MarkdownStore(vaultDir, {
@@ -65,7 +68,11 @@ async function bootstrap() {
   calendarSync.start().catch(err => console.error('[CalendarSync] start failed:', err));
   calendarSync.on('error', (err) => console.error('[CalendarSync] error:', err));
 
-  registerIpc({ reminders, deadliny, notes, config, store, calendarSync });
+  const tasksSync = new TasksSync(deadliny);
+  tasksSync.start().catch(err => console.error('[TasksSync] start failed:', err));
+  tasksSync.on('error', (err) => console.error('[TasksSync] error:', err));
+
+  registerIpc({ reminders, deadliny, notes, config, store, calendarSync, tasksSync, habits });
   return { migrationResult, calendarSync };
 }
 

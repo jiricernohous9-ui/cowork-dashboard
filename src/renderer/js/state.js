@@ -13,6 +13,8 @@ export const state = {
   calendarConnected: null,
   calendarEvents: [],
   calendars:      [],
+  habits: [],
+  habitsLog: {},
 };
 
 const listeners = new Set();
@@ -39,6 +41,11 @@ export async function refreshAll() {
   }
   state.calendarConnected = await window.api.calendar.isConnected().catch(() => null);
   await refreshCalendar();
+  try {
+    const { habits: h, log } = await window.api.habits.getAll();
+    state.habits    = h;
+    state.habitsLog = log;
+  } catch { /* habits not available */ }
   notify();
 }
 
@@ -73,10 +80,18 @@ function isAreaCalendar(cal) {
   return true;
 }
 
-// Returns areas derived from the current GCal calendar list.
-// Falls back to an empty array if GCal not connected.
+// Returns areas derived from the current GCal calendar list,
+// sorted by the user-defined order saved in config (drag & drop in settings).
 export function getAreas() {
-  return (state.calendars || []).filter(isAreaCalendar).map(calendarToArea);
+  const areas = (state.calendars || []).filter(isAreaCalendar).map(calendarToArea);
+  const order = state.config?.calendar?.areaOrder ?? [];
+  if (!order.length) return areas;
+  return [...areas].sort((a, b) => {
+    const ai = order.indexOf(a.calendarId);
+    const bi = order.indexOf(b.calendarId);
+    // Calendars not in the saved order go to the end
+    return (ai === -1 ? Infinity : ai) - (bi === -1 ? Infinity : bi);
+  });
 }
 
 // Listen for external vault changes and auto-refresh

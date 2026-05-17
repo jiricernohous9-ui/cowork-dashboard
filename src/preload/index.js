@@ -46,6 +46,22 @@ contextBridge.exposeInMainWorld('api', {
     moveEvent:        (calId, evId, s, e, allDay) => invoke('calendar:moveEvent', calId, evId, s, e, allDay),
     saveVisibility:   (ids)                       => invoke('calendar:saveVisibility', ids),
     saveNotifMinutes: (min)                       => invoke('calendar:saveNotifMinutes', min),
+    rename:           (id, name)                  => invoke('calendar:rename', id, name),
+    create:           (name)                      => invoke('calendar:create', name),
+    deleteFromList:   (id)                        => invoke('calendar:deleteFromList', id),
+    saveAreaOrder:    (order)                     => invoke('calendar:saveAreaOrder', order),
+  },
+  tasks: {
+    isConnected:    ()              => invoke('tasks:isConnected'),
+    syncDeadline:   (deadline)      => invoke('tasks:syncDeadline', deadline),
+    unsyncDeadline: (googleTaskId)  => invoke('tasks:unsyncDeadline', googleTaskId),
+  },
+  habits: {
+    getAll:       ()                          => invoke('habits:get-all'),
+    saveHabits:   (arr)                       => invoke('habits:save-habits', arr),
+    saveLogEntry: (date, habitId, entry)      => invoke('habits:save-log-entry', date, habitId, entry),
+    deleteHabit:  (id)                        => invoke('habits:delete-habit', id),
+    reorder:      (ids)                       => invoke('habits:reorder', ids),
   },
   system: {
     firstRun: () => invoke('system:firstRun'),

@@ -26,16 +26,27 @@ async function _loadNoteFiles(notesDir) {
   } catch { return []; }
 }
 
-export function registerIpc({ reminders, deadliny, notes, config, store, calendarSync }) {
+export function registerIpc({ reminders, deadliny, notes, config, store, calendarSync, tasksSync, habits }) {
   ipcMain.handle('reminders:list',   () => reminders.list());
   ipcMain.handle('reminders:add',    (_e, data) => reminders.add(data));
   ipcMain.handle('reminders:update', (_e, id, patch) => reminders.update(id, patch));
   ipcMain.handle('reminders:remove', (_e, id) => reminders.remove(id));
 
+  ipcMain.handle('habits:get-all',        ()                             => habits.getAll());
+  ipcMain.handle('habits:save-habits',    (_e, arr)                      => habits.saveHabits(arr));
+  ipcMain.handle('habits:save-log-entry', (_e, date, habitId, entry)     => habits.saveLogEntry(date, habitId, entry));
+  ipcMain.handle('habits:delete-habit',   (_e, id)                       => habits.deleteHabit(id));
+  ipcMain.handle('habits:reorder',        (_e, orderedIds)               => habits.reorder(orderedIds));
+
   ipcMain.handle('deadliny:list',   () => deadliny.list());
   ipcMain.handle('deadliny:add',    (_e, data) => deadliny.add(data));
   ipcMain.handle('deadliny:update', (_e, id, patch) => deadliny.update(id, patch));
   ipcMain.handle('deadliny:remove', (_e, id) => deadliny.remove(id));
+
+  // ── Google Tasks sync ──────────────────────────────────────────────────────
+  ipcMain.handle('tasks:isConnected',    () => tasksSync?.isConnected() ?? false);
+  ipcMain.handle('tasks:syncDeadline',   (_e, deadline) => tasksSync?.syncDeadline(deadline));
+  ipcMain.handle('tasks:unsyncDeadline', (_e, taskId)   => tasksSync?.unsyncDeadline(taskId));
 
   ipcMain.handle('notes:list',          () => notes.list());
   ipcMain.handle('notes:groupByArea',   () => notes.groupByArea());
@@ -47,7 +58,14 @@ export function registerIpc({ reminders, deadliny, notes, config, store, calenda
   ipcMain.handle('config:save', (_e, cfg) => config.save(cfg));
 
   ipcMain.handle('calendar:isConnected',          () => calendar.isConnected());
-  ipcMain.handle('calendar:connect',              () => calendar.connectWithCallback());
+  ipcMain.handle('calendar:connect', async () => {
+    const result = await calendar.connectWithCallback();
+    // Both syncs are self-healing — just kick an immediate poll so the UI
+    // updates right away instead of waiting up to 60s / 5min for the next tick.
+    calendarSync?.pollNow().catch(() => {});
+    tasksSync?.pollNow().catch(() => {});
+    return result;
+  });
   ipcMain.handle('calendar:getAuthUrl',           () => calendar.getAuthUrl());
   ipcMain.handle('calendar:saveCode',             (_e, code) => calendar.saveCode(code));
   ipcMain.handle('calendar:todayEvents',          () => calendar.todayEvents());
@@ -82,6 +100,27 @@ export function registerIpc({ reminders, deadliny, notes, config, store, calenda
     await calendar.moveEvent(calId, evId, start, end, allDay);
     calendarSync.pollNow().catch(err => console.error('[CalendarSync] re-poll failed:', err.message));
   });
+  // ── Area / calendar management ─────────────────────────────────────────────
+  ipcMain.handle('calendar:rename', async (_e, calendarId, newName) => {
+    await calendar.renameCalendar(calendarId, newName);
+    calendarSync?.pollNow().catch(() => {});
+  });
+  ipcMain.handle('calendar:create', async (_e, name) => {
+    const id = await calendar.createCalendar(name);
+    calendarSync?.pollNow().catch(() => {});
+    return id;
+  });
+  ipcMain.handle('calendar:deleteFromList', async (_e, calendarId) => {
+    await calendar.deleteCalendarFromList(calendarId);
+    calendarSync?.pollNow().catch(() => {});
+  });
+  ipcMain.handle('calendar:saveAreaOrder', async (_e, order) => {
+    const cfg = await config.load();
+    if (!cfg.calendar) cfg.calendar = {};
+    cfg.calendar.areaOrder = order;
+    await config.save(cfg);
+  });
+
   ipcMain.handle('calendar:saveVisibility', async (_e, visibleIds) => {
     const cfg = await config.load();
     if (!cfg.calendar) cfg.calendar = {};
