@@ -6,3 +6,5 @@ dist/
 .superpowers/
 src/main/services/__data-test/
 data-test/
+out/
+release/
