@@ -10,8 +10,9 @@ const CONFIG_DIR = path.join(os.homedir(), '.config', 'cowork-dashboard');
 const POLL_INTERVAL_MS = 60_000;
 
 export class CalendarSync extends EventEmitter {
-  constructor() {
+  constructor(store) {
     super();
+    this.store = store;
     this._interval       = null;
     this._midnightTimer  = null;
     this._notifiedSet    = new Set();   // `${eventId}_${startISO}` keys
@@ -19,19 +20,42 @@ export class CalendarSync extends EventEmitter {
     this._events         = [];
     this._notifMinutes   = 10;
     this._visibleIds     = null;        // null = all calendars
+    this._lastKnownCalendars = null;
+
+    if (this.store) {
+      this.store.on('project-created', async (area) => {
+        try {
+          const cals = await calendar.listCalendars().catch(() => []);
+          if (!cals.some(c => c.summary === area)) {
+            await calendar.createCalendar(area);
+            this.pollNow();
+          }
+        } catch (e) { console.error('Failed to create calendar for project', e); }
+      });
+      this.store.on('project-deleted', async (area) => {
+        try {
+          const cals = await calendar.listCalendars().catch(() => []);
+          const calToDel = cals.find(c => c.summary === area);
+          if (calToDel) {
+            await calendar.deleteCalendarFromList(calToDel.id);
+            this.pollNow();
+          }
+        } catch (e) { console.error('Failed to delete calendar for project', e); }
+      });
+    }
   }
 
   // ── Public API ──────────────────────────────────────────────────────────────
 
+  // Always sets up the interval regardless of current connectivity.
+  // Self-healing: pollNow() checks for a valid token on each tick and
+  // starts syncing as soon as one becomes available — no restart needed.
   async start() {
-    const connected = await calendar.isConnected().catch(() => false);
-    if (!connected) return;
-
+    this.stop(); // clear any existing intervals (safe to call repeatedly)
     await this._loadConfig();
-    await this.pollNow();
-
     this._interval = setInterval(() => this.pollNow(), POLL_INTERVAL_MS);
     this._scheduleMidnightReset();
+    await this.pollNow(); // run immediately (no-op if not connected)
   }
 
   stop() {
@@ -41,6 +65,10 @@ export class CalendarSync extends EventEmitter {
 
   async pollNow() {
     try {
+      // Self-healing: silently skip until a valid OAuth token is available.
+      const connected = await calendar.isConnected().catch(() => false);
+      if (!connected) return;
+
       const now     = new Date();
       const timeMin = new Date(now); timeMin.setDate(now.getDate() - 7);  timeMin.setHours(0, 0, 0, 0);
       const timeMax = new Date(now); timeMax.setDate(now.getDate() + 60); timeMax.setHours(23, 59, 59, 999);
@@ -66,10 +94,48 @@ export class CalendarSync extends EventEmitter {
       this._calendars = cals;
       this._events    = visible;
 
+      if (this.store && this._lastKnownCalendars) {
+        const oldCals = this._lastKnownCalendars;
+        const newCals = cals;
+        const added = newCals.filter(c => !oldCals.some(o => o.id === c.id));
+        const removed = oldCals.filter(c => !newCals.some(n => n.id === c.id));
+
+        const stripEmojis = (str) => str.replace(/[^\p{L}\p{N}\s_-]/gu, '').trim();
+
+        const projects = this.store.getAllProjects();
+        for (const cal of added) {
+          if (cal.id.includes('#holiday@')) continue;
+          const pureName = stripEmojis(cal.summary);
+          if (!projects.some(p => p.area === pureName)) {
+            this.store.createNote({ type: 'project', area: pureName });
+          }
+        }
+        for (const cal of removed) {
+          if (cal.id.includes('#holiday@')) continue;
+          const pureName = stripEmojis(cal.summary);
+          const p = projects.find(p => p.area === pureName);
+          if (p) {
+            this.store.removeNote(p.id);
+          }
+        }
+      }
+      this._lastKnownCalendars = cals;
+
       this._scheduleNotifications(visible);
       this._pushToRenderer();
     } catch (err) {
-      console.error('[CalendarSync] poll failed:', err.message);
+      if (err.message === 'invalid_grant' || err.response?.data?.error === 'invalid_grant') {
+        await calendar.disconnect();
+        this._calendars = [];
+        this._events = [];
+        this._lastKnownCalendars = null;
+        this._pushToRenderer();
+      }
+      try {
+        console.error('[CalendarSync] poll failed:', err.message);
+      } catch (e) {
+        // ignore EPIPE
+      }
     }
   }
 
@@ -119,8 +185,10 @@ export class CalendarSync extends EventEmitter {
         setTimeout(() => {
           try {
             new Notification({
-              title: ev.summary,
-              body:  `Za ${this._notifMinutes} minut`,
+              title: '📅 ' + ev.summary,
+              body:  `Za ${this._notifMinutes} minut tě čeká tato událost z kalendáře.`,
+              silent: false,
+              sound: 'Ping'
             }).show();
           } catch { /* Notification not available in some environments */ }
         }, delay);

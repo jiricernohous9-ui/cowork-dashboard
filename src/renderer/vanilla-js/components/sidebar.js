@@ -20,7 +20,7 @@ const TABS = [
   { key: 'reminders', label: 'Reminders', icon: '📋'  },
   { key: 'deadliny',  label: 'Deadlines', icon: '⏰'  },
   { key: 'notes',     label: 'Notes',     icon: '📝'  },
-  { key: 'habits',    label: 'Návyky',    icon: '🏃'  },
+  { key: 'habits',    label: 'Habits',    icon: '🏃'  },
 ];
 
 function areaCount(areaKey) {

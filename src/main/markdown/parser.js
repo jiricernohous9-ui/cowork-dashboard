@@ -68,14 +68,15 @@ function normalizeFrontmatterDates(obj) {
 // parseTasks
 // ---------------------------------------------------------------------------
 
-// Regex to detect a task line: - [ ], - [/], - [x]
-const TASK_LINE_RE = /^- \[([ x/])\] /;
+// Regex to detect a task line: - [ ], - [/], - [x], - [-]
+const TASK_LINE_RE = /^- \[([ x/\-])\] /;
 
 // Checkbox → status mapping
 const CHECKBOX_STATUS = {
   ' ': 'todo',
   '/': 'doing',
   'x': 'done',
+  '-': 'archived',
 };
 
 /**
@@ -122,7 +123,7 @@ export function parseTasks(text) {
 
     // --- Extract title ---
     // Remove leading "- [x] " prefix
-    let titlePart = line.replace(/^- \[[ x/]\] /, '');
+    let titlePart = line.replace(/^- \[[ x/\-]\] /, '');
     // Remove everything from the first special marker onwards
     // Markers: >, #, ⚡, 🔥, <!--
     // We want the text up to the first occurrence of any marker

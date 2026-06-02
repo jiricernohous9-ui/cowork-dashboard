@@ -10,17 +10,25 @@ const TOKEN_FILE = path.join(CONFIG_DIR, 'token.json');
 
 const SCOPES = [
   'https://www.googleapis.com/auth/calendar',
+  'https://www.googleapis.com/auth/tasks',
 ];
 
 // ── Auth helpers ─────────────────────────────────────────────────────────────
 
-async function loadOAuth(redirectUri = null) {
-  let creds;
-  try {
-    creds = JSON.parse(await fs.readFile(CREDENTIALS_FILE, 'utf8'));
-  } catch {
-    throw new Error('NO_CREDENTIALS');
+const BUNDLED_CREDS = {
+  "installed": {
+    "client_id": "866019351099-9eb6ipge1nhdp44jhhbi959s6l6jdoil.apps.googleusercontent.com",
+    "project_id": "project-d043705a-265b-46f1-a45",
+    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+    "token_uri": "https://oauth2.googleapis.com/token",
+    "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+    "client_secret": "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",
+    "redirect_uris": ["http://localhost"]
   }
+};
+
+async function loadOAuth(redirectUri = null) {
+  const creds = BUNDLED_CREDS;
   const { client_id, client_secret, redirect_uris } = creds.installed || creds.web;
   const uri = redirectUri ?? redirect_uris[0];
   const oAuth2 = new google.auth.OAuth2(client_id, client_secret, uri);
@@ -34,7 +42,7 @@ async function loadOAuth(redirectUri = null) {
 }
 
 // Returns an authenticated OAuth2 client. Registers token auto-persist.
-async function getAuthClient() {
+export async function getAuthClient() {
   const { oAuth2, hasToken } = await loadOAuth();
   if (!hasToken) throw new Error('NOT_CONNECTED');
   // Persist refreshed tokens automatically (googleapis refreshes before expiry)
@@ -52,11 +60,15 @@ async function getAuthClient() {
 
 // ── OAuth connect flow ────────────────────────────────────────────────────────
 
-export async function connectWithCallback() {
-  const PORT = 3000;
-  const REDIRECT = `http://localhost:${PORT}`;
+export async function disconnect() {
+  try {
+    await fs.unlink(TOKEN_FILE);
+  } catch (err) {}
+}
 
+export async function connectWithCallback() {
   return new Promise(async (resolve, reject) => {
+    let REDIRECT = '';
     const server = http.createServer(async (req, res) => {
       if (!req.url || (!req.url.startsWith('/?') && req.url !== '/')) {
         res.writeHead(204); res.end(); return;
@@ -84,7 +96,9 @@ export async function connectWithCallback() {
     });
 
     server.on('error', reject);
-    server.listen(PORT, '127.0.0.1', async () => {
+    server.listen(0, '127.0.0.1', async () => {
+      const port = server.address().port;
+      REDIRECT = `http://localhost:${port}`;
       try {
         const { oAuth2 } = await loadOAuth(REDIRECT);
         const authUrl = oAuth2.generateAuthUrl({
@@ -126,17 +140,83 @@ export async function saveCode(code) {
 
 export async function listCalendars() {
   const oAuth2 = await getAuthClient();
-  const cal = google.calendar({ version: 'v3', auth: oAuth2 });
-  const res = await cal.calendarList.list({ minAccessRole: 'reader' });
-  return (res.data.items || []).map(c => ({
-    id: c.id,
-    // summaryOverride takes precedence — set by calendarList.patch for classroom calendars
-    summary: c.summaryOverride || c.summary || c.id,
-    backgroundColor: c.backgroundColor || '#4285F4',
-    foregroundColor: c.foregroundColor || '#ffffff',
-    primary: !!c.primary,
-    selected: c.selected !== false,
-  }));
+  const cal    = google.calendar({ version: 'v3', auth: oAuth2 });
+  const res    = await cal.calendarList.list({ minAccessRole: 'reader' });
+  const items  = res.data.items || [];
+
+  // ── Auto-clean stale summaryOverrides (fire-and-forget, non-blocking) ──────
+  // When a user renames a calendar in Google Calendar, the rename updates
+  // `summary` but any existing `summaryOverride` would shadow it forever.
+  // We clear overrides for calendars that have a human-readable `summary`
+  // so renames, new calendars, and deletions always propagate automatically.
+  // Calendars whose `summary` is a raw identifier (email, ID) keep their
+  // override — those are the intentional human labels (e.g. "❤️ Linda").
+  for (const c of items) {
+    if (!c.summaryOverride) continue;
+    const summaryIsRaw = !c.summary || c.summary.includes('@') || c.summary === c.id;
+    if (!summaryIsRaw) {
+      cal.calendarList.patch({ calendarId: c.id, requestBody: { summaryOverride: '' } })
+        .catch(() => {}); // silent — never block the response
+    }
+  }
+
+  return items.map(c => {
+    // Prefer the actual calendar name (summary) unless it looks like a raw
+    // identifier (e-mail address, UUID, etc.) — in that case fall back to
+    // summaryOverride which the user has set as a human-readable label.
+    const summaryIsRaw = !c.summary || c.summary.includes('@') || c.summary === c.id;
+    const displayName  = summaryIsRaw
+      ? (c.summaryOverride || c.summary || c.id)
+      : (c.summary || c.id);
+    return {
+      id:              c.id,
+      summary:         displayName,
+      backgroundColor: c.backgroundColor  || '#4285F4',
+      foregroundColor: c.foregroundColor  || '#ffffff',
+      primary:         !!c.primary,
+      selected:        c.selected !== false,
+      owned:           c.accessRole === 'owner',  // true = user can rename/delete
+      accessRole:      c.accessRole || 'reader',
+    };
+  });
+}
+
+// ── Area / calendar management ────────────────────────────────────────────────
+
+// Rename a calendar you own (changes the name for everyone with access).
+export async function renameCalendar(calendarId, newName) {
+  const oAuth2 = await getAuthClient();
+  const cal    = google.calendar({ version: 'v3', auth: oAuth2 });
+  await cal.calendars.patch({ calendarId, requestBody: { summary: newName } });
+}
+
+// Create a brand-new Google Calendar owned by the current user.
+// Returns the new calendar's ID so CalendarSync can pick it up.
+export async function createCalendar(name) {
+  const oAuth2 = await getAuthClient();
+  const cal    = google.calendar({ version: 'v3', auth: oAuth2 });
+  const { data } = await cal.calendars.insert({ requestBody: { summary: name } });
+  return data.id;
+}
+
+// Remove a calendar from the user's list.
+// For owned calendars this permanently deletes it (and all events).
+// For subscribed calendars this just unsubscribes (reversible in GCal).
+export async function deleteCalendarFromList(calendarId) {
+  const oAuth2 = await getAuthClient();
+  const cal    = google.calendar({ version: 'v3', auth: oAuth2 });
+  
+  try {
+    const c = await cal.calendarList.get({ calendarId });
+    if (c.data.accessRole === 'owner' && !c.data.primary) {
+      await cal.calendars.delete({ calendarId });
+    } else {
+      await cal.calendarList.delete({ calendarId });
+    }
+  } catch (err) {
+    // Fallback if the above logic fails for some reason
+    await cal.calendarList.delete({ calendarId }).catch(() => { throw err; });
+  }
 }
 
 // ── Event queries ─────────────────────────────────────────────────────────────

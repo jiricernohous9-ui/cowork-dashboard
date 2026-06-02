@@ -15,7 +15,7 @@ export class Deadliny {
     return await this.storage.readJson(FILE, []);
   }
 
-  async add({ title, date, area = null, notes = '', linkedReminderId = null, priority = 'normal', gcalEventId = null }) {
+  async add({ title, date, area = null, notes = '', linkedReminderId = null, priority = 'normal', gcalEventId = null, googleTaskId = null }) {
     if (!title || !title.trim()) throw new Error('Deadline title is required');
     if (!date) throw new Error('Deadline date is required');
     if (!DATE_RE.test(date)) throw new Error('Deadline date must be YYYY-MM-DD');
@@ -28,7 +28,9 @@ export class Deadliny {
       notes,
       linkedReminderId,
       priority,
+      status: 'todo',
       gcalEventId,
+      googleTaskId,
     };
     const list = await this.list();
     list.push(deadline);
@@ -48,7 +50,7 @@ export class Deadliny {
       throw new Error(`Invalid priority: must be one of ${VALID_PRIORITIES.join(', ')}`);
     }
 
-    const allowed = ['title', 'date', 'area', 'notes', 'linkedReminderId', 'priority', 'gcalEventId'];
+    const allowed = ['title', 'date', 'area', 'notes', 'linkedReminderId', 'priority', 'status', 'gcalEventId', 'googleTaskId'];
     const next = { ...list[idx] };
     for (const key of allowed) {
       if (patch[key] !== undefined) next[key] = patch[key];

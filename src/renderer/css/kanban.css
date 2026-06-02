@@ -5,11 +5,18 @@
 
 .kanban__cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
 
+@media (max-width: 1100px) {
+  .kanban__cols {
+    grid-template-columns: repeat(3, minmax(220px, 1fr));
+    overflow-x: auto;
+    padding-bottom: 8px;
+    gap: 10px;
+  }
+}
 @media (max-width: 860px) {
   .kanban__cols {
     grid-template-columns: repeat(3, minmax(180px, 1fr));
-    overflow-x: auto;
-    padding-bottom: 8px;
+    gap: 8px;
   }
 }
 
@@ -37,11 +44,13 @@
 }
 
 .reminder-card {
-  background: var(--bg-card); border-radius: 9px;
-  padding: 11px; margin-bottom: 8px; cursor: grab; font-size: 13px;
+  background: transparent; border-radius: 8px;
+  padding: 10px 8px; margin-bottom: 0; cursor: grab; font-size: 13px;
+  border-bottom: 1px solid var(--border-item);
+  transition: background 0.15s, border-color 0.15s;
 }
-.reminder-card:hover { background: var(--bg-item); }
-.reminder-card:last-child { margin-bottom: 0; }
+.reminder-card:hover { background: var(--bg-item); border-bottom-color: transparent; }
+.reminder-card:last-child { border-bottom: none; }
 .reminder-card.done { opacity: 0.4; }
 .reminder-card.done .reminder-card__title { text-decoration: line-through; color: var(--text-muted); }
 .reminder-card__title { color: var(--text-primary); font-weight: 500; margin-bottom: 6px; }
@@ -62,3 +71,19 @@
   opacity: 0.95 !important;
 }
 .sortable-drag { cursor: grabbing !important; }
+
+.quick-date-btn {
+  background: var(--bg-body);
+  border: 1px solid var(--border-item);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: var(--text-dimmed);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.quick-date-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-base);
+  border-color: var(--border-focus);
+}

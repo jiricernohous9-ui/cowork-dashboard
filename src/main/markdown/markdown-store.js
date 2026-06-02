@@ -232,9 +232,11 @@ export class MarkdownStore extends EventEmitter {
         id:      fm.id      ?? null,
         title:   fm.title   ?? '',
         area:    fm.area    ?? null,
+        status:  fm.status  ?? 'active',
         tags:    fm.tags    ?? [],
         created: fm.created ?? null,
         updated: fm.updated ?? null,
+        pinned:  fm.pinned  ?? false,
         body:    (parsed.body ?? '').replace(/^\n/, ''),
       });
     }
@@ -372,6 +374,7 @@ export class MarkdownStore extends EventEmitter {
       const text = `---\ntype: project\narea: ${area}\n---\n\n# ${area}\n\n## Open tasks\n\n`;
       await fs.mkdir(path.dirname(filePath), { recursive: true });
       await this._ensureFileWithContent(filePath, text);
+      this.emit('project-created', area);
     });
   }
 
@@ -430,7 +433,7 @@ export class MarkdownStore extends EventEmitter {
     const now = new Date().toISOString();
     const effectiveTitle = title || (body.split('\n')[0].trim()) || '(bez názvu)';
     const tags = this._extractNoteTags(body);
-    const meta = { id, area, title: effectiveTitle, tags, created: now, updated: now };
+    const meta = { id, area, title: effectiveTitle, status: 'active', tags, created: now, updated: now };
     const filePath = this._noteFilePath(id);
     const text = this._buildNoteFile(meta, body);
     await fs.mkdir(path.dirname(filePath), { recursive: true });
@@ -455,13 +458,16 @@ export class MarkdownStore extends EventEmitter {
       const nextArea  = changes.area  !== undefined ? changes.area  : (fm.area  ?? null);
       const nextTitle = changes.title !== undefined ? changes.title
         : (fm.title || (nextBody.split('\n')[0].trim()) || '(bez názvu)');
+      const nextStatus = changes.status !== undefined ? changes.status : (fm.status ?? 'active');
       const meta = {
         id,
         area:    nextArea,
         title:   nextTitle,
+        status:  nextStatus,
         tags:    this._extractNoteTags(nextBody),
         created: fm.created ?? new Date().toISOString(),
         updated: new Date().toISOString(),
+        pinned:  changes.pinned !== undefined ? changes.pinned : (fm.pinned ?? false),
       };
       const text = this._buildNoteFile(meta, nextBody);
       await this._writeFile(filePath, text);
@@ -565,6 +571,10 @@ export class MarkdownStore extends EventEmitter {
     });
     this._watcher.on('unlink', filePath => {
       if (!filePath.endsWith('.md')) return;
+      const parsed = this._files.get(filePath);
+      if (parsed && parsed.frontmatter?.type === 'project' && parsed.frontmatter?.area) {
+        this.emit('project-deleted', parsed.frontmatter.area);
+      }
       this._files.delete(filePath);
       this._removeFromIndex(filePath);
       this.emit('changed', filePath);
@@ -598,7 +608,18 @@ export class MarkdownStore extends EventEmitter {
    */
   async _onExternalChange(filePath) {
     if (this._writingPaths.has(filePath)) return;
+    const oldParsed = this._files.get(filePath);
+    const wasProject = oldParsed?.frontmatter?.type === 'project';
+    
     await this._loadFile(filePath);
+    
+    const newParsed = this._files.get(filePath);
+    const isProject = newParsed?.frontmatter?.type === 'project' && newParsed?.frontmatter?.area;
+    
+    if (!wasProject && isProject) {
+      this.emit('project-created', newParsed.frontmatter.area);
+    }
+    
     this.emit('changed', filePath);
   }
 
@@ -745,6 +766,19 @@ export class MarkdownStore extends EventEmitter {
     }
     await walk(dir);
     return results;
+  }
+
+  /**
+   * Returns all Project names (areas) found in files where frontmatter.type === 'project'.
+   */
+  getAllProjects() {
+    const projects = [];
+    for (const [id, parsed] of this._files.entries()) {
+      if (parsed.frontmatter.type === 'project' && parsed.frontmatter.area) {
+        projects.push({ id, area: parsed.frontmatter.area });
+      }
+    }
+    return projects;
   }
 
   /** @private — strip CR/LF from a value that must stay on one line */

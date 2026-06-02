@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 const invoke = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
 
 const calendarChangedListeners = new Map();
+const storeChangedListeners = new Map();
 
 contextBridge.exposeInMainWorld('api', {
   reminders: {
@@ -18,11 +19,14 @@ contextBridge.exposeInMainWorld('api', {
     remove: (id)       => invoke('deadliny:remove', id),
   },
   notes: {
-    list:        ()         => invoke('notes:list'),
-    groupByArea: ()         => invoke('notes:groupByArea'),
-    add:         (data)     => invoke('notes:add', data),
-    update:      (id, patch) => invoke('notes:update', id, patch),
-    remove:      (id)       => invoke('notes:remove', id),
+    list:         ()      => invoke('notes:list'),
+    add:          (note)  => invoke('notes:add', note),
+    update:       (id, n) => invoke('notes:update', id, n),
+    remove:       (id)    => invoke('notes:remove', id),
+    groupByArea:  ()      => invoke('notes:groupByArea'),
+    saveImage:    (img)   => invoke('notes:saveImage', img),
+    exportPdf:    (id)    => invoke('notes:exportPdf', id),
+    exportMarkdown: (id)  => invoke('notes:exportMarkdown', id),
   },
   config: {
     load: () => invoke('config:load'),
@@ -31,6 +35,7 @@ contextBridge.exposeInMainWorld('api', {
   calendar: {
     isConnected:         () => invoke('calendar:isConnected'),
     connect:             () => invoke('calendar:connect'),
+    disconnect:          () => invoke('calendar:disconnect'),
     getAuthUrl:          () => invoke('calendar:getAuthUrl'),
     saveCode:            (code) => invoke('calendar:saveCode', code),
     todayEvents:         () => invoke('calendar:todayEvents'),
@@ -63,11 +68,19 @@ contextBridge.exposeInMainWorld('api', {
     deleteHabit:  (id)                        => invoke('habits:delete-habit', id),
     reorder:      (ids)                       => invoke('habits:reorder', ids),
   },
+  timetracker: {
+    getAll:       ()           => invoke('timetracker:get-all'),
+    save:         (log)        => invoke('timetracker:save', log),
+    delete:       (id)         => invoke('timetracker:delete', id),
+  },
   system: {
     firstRun: () => invoke('system:firstRun'),
     openPath: (p) => invoke('system:openPath', p),
     selectVaultPath: () => invoke('system:selectVaultPath'),
+    updateTimer: (t) => ipcRenderer.send('timer:update', t),
+    spotifyNowPlaying: () => invoke('spotify:now-playing'),
   },
+  openDevTools: () => invoke('system:openDevTools'),
   store: {
     getAllTasks:     ()                           => invoke('store:getAllTasks'),
     getDeadlines:   ()                           => invoke('store:getDeadlines'),
@@ -86,8 +99,18 @@ contextBridge.exposeInMainWorld('api', {
     removeNote:  (id)            => invoke('store:removeNote', id),
     migrateJson: () => invoke('store:migrateJson'),
   },
-  onStoreChanged:  (callback) => ipcRenderer.on('store:changed', callback),
-  offStoreChanged: (callback) => ipcRenderer.removeListener('store:changed', callback),
+  onStoreChanged:  (cb) => {
+    const wrapper = (_e, data) => cb(data);
+    storeChangedListeners.set(cb, wrapper);
+    ipcRenderer.on('store:changed', wrapper);
+  },
+  offStoreChanged: (cb) => {
+    const wrapper = storeChangedListeners.get(cb);
+    if (wrapper) {
+      ipcRenderer.removeListener('store:changed', wrapper);
+      storeChangedListeners.delete(cb);
+    }
+  },
   onCalendarChanged:  (cb) => {
     const wrapper = (_e, data) => cb(data);
     calendarChangedListeners.set(cb, wrapper);

@@ -57,6 +57,7 @@ export class Notes {
       area: effectiveArea,
       title: effectiveTitle,
       tags,
+      pinned: false,
     };
     const fileContent = buildFrontmatter(meta) + (body || '');
     await this.storage.writeText(`${this.subdir}/${id}`, fileContent);
@@ -82,8 +83,10 @@ export class Notes {
     const nextMeta = {
       ...meta,
       updated: nowIso(),
+      pinned: patch.pinned !== undefined ? patch.pinned : meta.pinned,
       area: patch.area !== undefined ? patch.area : meta.area,
       title: patch.title !== undefined ? patch.title : meta.title,
+      status: patch.status !== undefined ? patch.status : meta.status,
       tags: extractTags(nextBody),
     };
     const fileContent = buildFrontmatter(nextMeta) + nextBody;

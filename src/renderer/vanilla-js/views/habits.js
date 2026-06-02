@@ -1,10 +1,84 @@
 import { state } from '../state.js';
 import { openModal } from '../components/modal.js';
 
-const COLORS = ['#30d158', '#0a84ff', '#ff9f0a', '#ff453a', '#bf5af2', '#64d2ff', '#ffd60a', '#ff6b6b'];
+const COLORS = [
+  // greens
+  '#30d158', '#34c759', '#00c7be', '#32ade6',
+  // blues
+  '#0a84ff', '#007aff', '#5ac8fa', '#64d2ff',
+  // purples / pinks
+  '#bf5af2', '#9b59b6', '#ff2d55', '#ff6b9d',
+  // reds / oranges
+  '#ff453a', '#ff6b6b', '#ff9f0a', '#ff6820',
+  // yellows / neutrals
+  '#ffd60a', '#ffc300', '#a2845e', '#8e8e93',
+];
 
 const TIME_OF_DAY_ORDER = ['morning', 'afternoon', 'evening', 'none'];
 const TIME_LABELS = { morning: 'RÁNO', afternoon: 'ODPOLEDNE', evening: 'VEČER', none: 'OSTATNÍ' };
+
+const EMOJI_PALETTE = [
+  ['💪', 'workout gym fitness strength muscle cviceni posilovani trening'],
+  ['🏃', 'run running jogging beh sprint cardio'],
+  ['🚴', 'bike cycling kolo cyklistika'],
+  ['🏊', 'swim swimming plavani'],
+  ['🤸', 'stretch stretching protazeni gymnastics'],
+  ['🧘', 'meditation yoga meditace joga mindfulness zen klid'],
+  ['🏋️', 'weight lifting silovy trening gym'],
+  ['⚖️', 'weight vaha scale'],
+  ['🥗', 'food diet salad zdravy jidlo salat'],
+  ['💧', 'water voda hydrate piti tekutiny'],
+  ['🍎', 'fruit apple jablko ovocny'],
+  ['💊', 'vitamins pills leky vitaminy medicine'],
+  ['😴', 'sleep spanek spat odpocinek rest'],
+  ['🚿', 'shower sprcha hygiena'],
+  ['🛁', 'bath koupel hygiene'],
+  ['🦷', 'teeth zuby cisteni dental'],
+  ['📚', 'reading books cteni knihy studium uceni'],
+  ['📖', 'read book cteni uceni'],
+  ['✍️', 'writing psani journal denik'],
+  ['📓', 'journal diary denik notes poznamky'],
+  ['🧠', 'brain think uceni studovat knowledge'],
+  ['💻', 'code programming pocitac programovani koding'],
+  ['🎓', 'study school skola diploma ucit'],
+  ['🌍', 'language jazyky english anglictina foreign'],
+  ['☕', 'coffee kava morning rano'],
+  ['🍵', 'tea caj drink napoj'],
+  ['🥤', 'drink smoothie juice dzus piti'],
+  ['🍳', 'cook vareni kuchyn jidlo meal'],
+  ['🧹', 'clean cleaning uklid uklizeni'],
+  ['🌱', 'plant growth rostlina zalevani'],
+  ['🌿', 'nature outdoor priroda green'],
+  ['🌻', 'garden zahrada flower kvetina'],
+  ['🙏', 'gratitude vdecnost prayer modlitba'],
+  ['📞', 'call volani telefon volat'],
+  ['📱', 'phone mobil screen digital'],
+  ['🚫', 'alcohol alkohol quit zavislosst koureni abstinence'],
+  ['💰', 'money finance penize sporeni saving budget'],
+  ['🎵', 'music hudba song listen'],
+  ['🎸', 'guitar kytara instrument'],
+  ['🎹', 'piano hudba klavir'],
+  ['🎨', 'art drawing kresleni malbovani'],
+  ['📷', 'photo photography fotografie foto camera'],
+  ['🌅', 'morning rano sunrise wake'],
+  ['🌙', 'evening vecer nocni night'],
+  ['❤️', 'love laska relationship vztahy'],
+  ['🏆', 'goal cil achievement uspech'],
+  ['⭐', 'quality star premium'],
+  ['🔥', 'streak fire motivated motivace'],
+  ['✅', 'done splneno check hotovo'],
+  ['🗓', 'calendar schedule plan'],
+  ['🚶', 'walk walking chuze prochazka steps kroky'],
+  ['🌞', 'morning rano sun slunce outdoor'],
+  ['😊', 'smile happiness pozitivita mood nalada'],
+  ['🧊', 'cold ice shower studena'],
+  ['⚡', 'energy energie power sila'],
+  ['🎯', 'goal focus cil target'],
+  ['🌊', 'swim sea plavani voda ocean'],
+  ['🏡', 'home domov house rodina'],
+  ['📊', 'stats track tracking sledovat'],
+  ['⏰', 'time cas wakeup alarm rano'],
+];
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -27,6 +101,35 @@ function daysAgo(dateStr, n) {
   const d = new Date(dateStr + 'T12:00:00');
   d.setDate(d.getDate() - n);
   return d.toISOString().slice(0, 10);
+}
+
+function suggestEmoji(name) {
+  const lower = name.toLowerCase().trim();
+  if (!lower) return '';
+  for (const [emoji, tags] of EMOJI_PALETTE) {
+    if (tags.split(' ').some(t => t.length > 2 && lower.includes(t))) return emoji;
+  }
+  return '';
+}
+
+function makeSegment(options, defaultVal) {
+  const el = document.createElement('div');
+  el.className = 'hm-segment';
+  for (const [val, label] of options) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'hm-segment__btn' + (val === String(defaultVal) ? ' is-active' : '');
+    btn.dataset.val = val;
+    btn.textContent = label;
+    btn.addEventListener('click', () => {
+      el.querySelectorAll('.hm-segment__btn').forEach(b => b.classList.remove('is-active'));
+      btn.classList.add('is-active');
+      el.dispatchEvent(new CustomEvent('change'));
+    });
+    el.appendChild(btn);
+  }
+  el.getValue = () => el.querySelector('.hm-segment__btn.is-active')?.dataset.val ?? String(defaultVal);
+  return el;
 }
 
 // ── Streak calculation ────────────────────────────────────────────────────────
@@ -199,7 +302,7 @@ function renderToday(container, habits, log, todayIso) {
   const addBtn = document.createElement('button');
   addBtn.className = 'btn btn--sm habits-header__add';
   addBtn.textContent = '+ Přidat habit';
-  addBtn.addEventListener('click', () => openHabitModal(null, container, state.habits, log, todayIso));
+  addBtn.addEventListener('click', () => openHabitSheet(null, container, state.habits, log, todayIso));
 
   header.appendChild(dateEl);
   header.appendChild(addBtn);
@@ -281,6 +384,7 @@ function buildHabitRow(habit, log, todayIso, container) {
   const row = document.createElement('div');
   row.className = 'habits-row';
   row.dataset.id = habit.id;
+  row.style.setProperty('--habit-color', habit.color || '#30d158');
 
   // ── Check button or counter ────────────────────────────────────
   if (habit.type === 'counter') {
@@ -341,12 +445,6 @@ function buildHabitRow(habit, log, todayIso, container) {
     row.appendChild(check);
   }
 
-  // ── Dot ───────────────────────────────────────────────────────
-  const dot = document.createElement('span');
-  dot.className = 'habits-row__dot';
-  dot.style.background = habit.color || '#30d158';
-  row.appendChild(dot);
-
   // ── Content ───────────────────────────────────────────────────
   const content = document.createElement('div');
   content.className = 'habits-row__content';
@@ -392,8 +490,13 @@ function buildHabitRow(habit, log, todayIso, container) {
 
   row.appendChild(skip);
 
-  // Double-click name to edit
-  nameEl.addEventListener('dblclick', () => openHabitModal(habit, container, state.habits, log, todayIso));
+  // ── Edit button ───────────────────────────────────────────────
+  const editBtn = document.createElement('button');
+  editBtn.className = 'habits-row__edit';
+  editBtn.title = 'Upravit habit';
+  editBtn.textContent = '✏️';
+  editBtn.addEventListener('click', () => openHabitSheet(habit, container, state.habits, log, todayIso));
+  row.appendChild(editBtn);
 
   return row;
 }
@@ -630,9 +733,9 @@ function buildHeatmap(habit, log, todayIso) {
   return heatmap;
 }
 
-// ── Add/Edit Modal ────────────────────────────────────────────────────────────
+// ── Add/Edit Sheet Drawer ─────────────────────────────────────────────────────
 
-function openHabitModal(habit, container, allHabits, log, todayIso) {
+function openHabitSheet(habit, container, allHabits, log, todayIso) {
   const isNew = !habit;
   const h = habit || {
     id: genId(),
@@ -651,150 +754,338 @@ function openHabitModal(habit, container, allHabits, log, todayIso) {
     archivedAt: null,
   };
 
-  let selectedColor = h.color || COLORS[0];
+  let selectedColor  = h.color || COLORS[0];
+  let selectedIcon   = h.icon  || '';
+  let userPickedIcon = !!h.icon;
 
-  const body = document.createElement('div');
-  body.className = 'habits-modal-form';
-  body.innerHTML = `
-    <div class="habits-modal-row" style="flex-direction:row;gap:10px;align-items:flex-end">
-      <div style="flex-shrink:0">
-        <label>Ikona</label>
-        <input class="input" id="hm-icon" value="${esc(h.icon || '')}" placeholder="💪" style="width:60px">
-      </div>
-      <div style="flex:1">
-        <label>Název</label>
-        <input class="input" id="hm-name" value="${esc(h.name)}" placeholder="Posilování">
-      </div>
-    </div>
-    <div class="habits-modal-row">
-      <label>Typ</label>
-      <div class="habits-radio-group">
-        <label class="habits-radio-option"><input type="radio" name="hm-type" value="boolean" ${h.type !== 'counter' ? 'checked' : ''}> Ano/ne</label>
-        <label class="habits-radio-option"><input type="radio" name="hm-type" value="counter" ${h.type === 'counter' ? 'checked' : ''}> Počítadlo</label>
-      </div>
-    </div>
-    <div class="habits-modal-row" id="hm-goal-row" style="${h.type === 'counter' ? '' : 'display:none'}">
-      <label>Cíl (počet)</label>
-      <input class="input" type="number" id="hm-goal" value="${h.goal ?? 8}" min="1" max="100" style="width:80px">
-    </div>
-    <div class="habits-modal-row">
-      <label>Frekvence</label>
-      <div class="habits-radio-group">
-        <label class="habits-radio-option"><input type="radio" name="hm-freq" value="daily"  ${h.frequency?.type !== 'weekly' ? 'checked' : ''}> Každý den</label>
-        <label class="habits-radio-option"><input type="radio" name="hm-freq" value="weekly" ${h.frequency?.type === 'weekly' ? 'checked' : ''}> ×&nbsp;týdně</label>
-        <input class="input" type="number" id="hm-freq-n" value="${h.frequency?.goal ?? 3}" min="1" max="6" style="width:55px;${h.frequency?.type === 'weekly' ? '' : 'display:none'}">
-      </div>
-    </div>
-    <div class="habits-modal-row">
-      <label>Přeskočení (dní bez ztráty série)</label>
-      <div class="habits-radio-group">
-        <label class="habits-radio-option"><input type="radio" name="hm-skip" value="0" ${(h.skipAllowance ?? 1) === 0 ? 'checked' : ''}> 0</label>
-        <label class="habits-radio-option"><input type="radio" name="hm-skip" value="1" ${(h.skipAllowance ?? 1) === 1 ? 'checked' : ''}> 1</label>
-        <label class="habits-radio-option"><input type="radio" name="hm-skip" value="2" ${(h.skipAllowance ?? 1) === 2 ? 'checked' : ''}> 2</label>
-      </div>
-    </div>
-    <div class="habits-modal-row">
-      <label>Barva</label>
-      <div class="habits-color-swatches" id="hm-colors">
-        ${COLORS.map(c => `<div class="habits-color-swatch${c === selectedColor ? ' is-selected' : ''}" data-color="${c}" style="background:${c}"></div>`).join('')}
-      </div>
-    </div>
-    <div class="habits-modal-row">
-      <label>Čas dne</label>
-      <div class="habits-radio-group">
-        <label class="habits-radio-option"><input type="radio" name="hm-tod" value="morning"   ${h.timeOfDay === 'morning'   ? 'checked' : ''}> Ráno</label>
-        <label class="habits-radio-option"><input type="radio" name="hm-tod" value="afternoon" ${h.timeOfDay === 'afternoon' ? 'checked' : ''}> Odpoledne</label>
-        <label class="habits-radio-option"><input type="radio" name="hm-tod" value="evening"   ${h.timeOfDay === 'evening'   ? 'checked' : ''}> Večer</label>
-        <label class="habits-radio-option"><input type="radio" name="hm-tod" value="none"      ${(!h.timeOfDay || h.timeOfDay === 'none') ? 'checked' : ''}> Žádný</label>
-      </div>
-    </div>
-    <div class="habits-modal-row">
-      <label>Kategorie</label>
-      <input class="input" id="hm-cat" value="${esc(h.category || '')}" placeholder="Zdraví">
-    </div>
-    <div class="habits-modal-row">
-      <label>Připomínka</label>
-      <div class="habits-time-row">
-        <input type="checkbox" id="hm-remind" ${h.reminderEnabled ? 'checked' : ''}>
-        <input class="input" type="time" id="hm-remind-time" value="${h.reminderTime || '08:00'}" style="${h.reminderEnabled ? '' : 'display:none'}">
-      </div>
-    </div>
-    ${!isNew ? '<button class="habits-danger-btn" id="hm-archive">Archivovat habit</button>' : ''}
-  `;
+  // ── Backdrop + sheet ──────────────────────────────────────────────────────
+  const backdrop = document.createElement('div');
+  backdrop.className = 'hm-backdrop';
 
-  // Dynamic show/hide
-  body.querySelector('[name="hm-type"][value="counter"]').addEventListener('change', () => {
-    body.querySelector('#hm-goal-row').style.display = '';
-  });
-  body.querySelector('[name="hm-type"][value="boolean"]').addEventListener('change', () => {
-    body.querySelector('#hm-goal-row').style.display = 'none';
-  });
-  body.querySelector('[name="hm-freq"][value="weekly"]').addEventListener('change', () => {
-    body.querySelector('#hm-freq-n').style.display = '';
-  });
-  body.querySelector('[name="hm-freq"][value="daily"]').addEventListener('change', () => {
-    body.querySelector('#hm-freq-n').style.display = 'none';
-  });
-  body.querySelector('#hm-remind').addEventListener('change', function () {
-    body.querySelector('#hm-remind-time').style.display = this.checked ? '' : 'none';
-  });
-  for (const swatch of body.querySelectorAll('.habits-color-swatch')) {
-    swatch.addEventListener('click', () => {
-      body.querySelectorAll('.habits-color-swatch').forEach(s => s.classList.remove('is-selected'));
-      swatch.classList.add('is-selected');
-      selectedColor = swatch.dataset.color;
-    });
+  const sheet = document.createElement('div');
+  sheet.className = 'hm-sheet';
+
+  function closeSheet() {
+    sheet.classList.add('is-closing');
+    backdrop.classList.add('is-closing');
+    sheet.addEventListener('animationend', () => backdrop.remove(), { once: true });
   }
 
+  backdrop.addEventListener('click', (e) => { if (e.target === backdrop) closeSheet(); });
+
+  // ── Header ────────────────────────────────────────────────────────────────
+  const header = document.createElement('div');
+  header.className = 'hm-sheet__header';
+
+  const cancelBtn = document.createElement('button');
+  cancelBtn.type = 'button';
+  cancelBtn.className = 'hm-sheet__header-btn hm-sheet__header-btn--cancel';
+  cancelBtn.textContent = 'Zrušit';
+  cancelBtn.addEventListener('click', closeSheet);
+
+  const titleEl = document.createElement('h2');
+  titleEl.className = 'hm-sheet__title';
+  titleEl.textContent = isNew ? 'Nový habit' : 'Upravit habit';
+
+  const saveBtn = document.createElement('button');
+  saveBtn.type = 'button';
+  saveBtn.className = 'hm-sheet__header-btn hm-sheet__header-btn--save';
+  saveBtn.textContent = isNew ? 'Přidat' : 'Uložit';
+
+  header.appendChild(cancelBtn);
+  header.appendChild(titleEl);
+  header.appendChild(saveBtn);
+  sheet.appendChild(header);
+
+  // ── Scrollable content ────────────────────────────────────────────────────
+  const content = document.createElement('div');
+  content.className = 'hm-sheet__content';
+  sheet.appendChild(content);
+
+  // ── Helper: make a group container ───────────────────────────────────────
+  function makeGroup(sectionLabel) {
+    const g = document.createElement('div');
+    g.className = 'hm-group';
+    if (sectionLabel) {
+      const lbl = document.createElement('div');
+      lbl.className = 'hm-group__label';
+      lbl.textContent = sectionLabel;
+      g.appendChild(lbl);
+    }
+    return g;
+  }
+
+  function makeRow(labelText, extra) {
+    const row = document.createElement('div');
+    row.className = 'hm-row' + (extra ? ` hm-row--${extra}` : '');
+    const lbl = document.createElement('span');
+    lbl.className = 'hm-row__label';
+    lbl.textContent = labelText;
+    row.appendChild(lbl);
+    return row;
+  }
+
+  // ── Group 1: Icon + Name ──────────────────────────────────────────────────
+  const g1 = makeGroup(null);
+
+  // Icon row
+  const iconRow = makeRow('Ikona', 'icon');
+  const iconWrap = document.createElement('div');
+  iconWrap.style.cssText = 'position:relative;flex-shrink:0';
+
+  const iconBtn = document.createElement('button');
+  iconBtn.type = 'button';
+  iconBtn.className = 'hm-icon-btn';
+  iconBtn.textContent = selectedIcon || '✦';
+  iconBtn.style.setProperty('--habit-color', selectedColor);
+
+  const picker = document.createElement('div');
+  picker.className = 'hm-emoji-picker';
+  picker.style.display = 'none';
+
+  const emojiSearch = document.createElement('input');
+  emojiSearch.className = 'input';
+  emojiSearch.placeholder = 'Hledat emoji…';
+  emojiSearch.autocomplete = 'off';
+
+  const emojiGrid = document.createElement('div');
+  emojiGrid.className = 'hm-emoji-grid';
+
+  picker.appendChild(emojiSearch);
+  picker.appendChild(emojiGrid);
+  iconWrap.appendChild(iconBtn);
+  iconWrap.appendChild(picker);
+  iconRow.appendChild(iconWrap);
+  g1.appendChild(iconRow);
+
+  // Name row
+  const nameRow = makeRow('Název');
+  const nameInput = document.createElement('input');
+  nameInput.className = 'hm-row__input';
+  nameInput.value = h.name;
+  nameInput.placeholder = 'Posilování…';
+  nameRow.appendChild(nameInput);
+  g1.appendChild(nameRow);
+
+  content.appendChild(g1);
+
+  // ── Group 2: Type + Goal + Frequency ─────────────────────────────────────
+  const g2 = makeGroup('Typ a frekvence');
+
+  const typeRow = makeRow('Typ');
+  const typeSeg = makeSegment([['boolean', 'Ano / ne'], ['counter', 'Počítadlo']], h.type || 'boolean');
+  typeRow.appendChild(typeSeg);
+  g2.appendChild(typeRow);
+
+  const goalRow = makeRow('Denní cíl');
+  goalRow.style.display = h.type === 'counter' ? '' : 'none';
+  const goalInput = document.createElement('input');
+  goalInput.className = 'hm-row__input hm-row__input--num';
+  goalInput.type = 'number';
+  goalInput.value = h.goal ?? 8;
+  goalInput.min = 1;
+  goalInput.max = 999;
+  goalRow.appendChild(goalInput);
+  g2.appendChild(goalRow);
+
+  const freqRow = makeRow('Frekvence');
+  const freqSeg = makeSegment([['daily', 'Každý den'], ['weekly', '× týdně']], h.frequency?.type || 'daily');
+  freqRow.appendChild(freqSeg);
+  g2.appendChild(freqRow);
+
+  const freqNRow = makeRow('Kolikrát týdně');
+  freqNRow.style.display = h.frequency?.type === 'weekly' ? '' : 'none';
+  const freqNSeg = makeSegment([['1','1×'],['2','2×'],['3','3×'],['4','4×'],['5','5×'],['6','6×']], String(h.frequency?.goal ?? 3));
+  freqNRow.appendChild(freqNSeg);
+  g2.appendChild(freqNRow);
+
+  content.appendChild(g2);
+
+  // ── Group 3: Appearance ───────────────────────────────────────────────────
+  const g3 = makeGroup('Vzhled');
+
+  const colorRow = makeRow('Barva', 'colors');
+  const swatchWrap = document.createElement('div');
+  swatchWrap.className = 'hm-color-swatches';
+  for (const c of COLORS) {
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = 'hm-color-swatch' + (c === selectedColor ? ' is-selected' : '');
+    sw.style.background = c;
+    sw.dataset.color = c;
+    sw.addEventListener('click', () => {
+      swatchWrap.querySelectorAll('.hm-color-swatch').forEach(s => s.classList.remove('is-selected'));
+      sw.classList.add('is-selected');
+      selectedColor = c;
+      iconBtn.style.setProperty('--habit-color', c);
+    });
+    swatchWrap.appendChild(sw);
+  }
+  colorRow.appendChild(swatchWrap);
+  g3.appendChild(colorRow);
+  content.appendChild(g3);
+
+  // ── Group 4: Schedule ─────────────────────────────────────────────────────
+  const g4 = makeGroup('Rozvrh');
+
+  const todRow = makeRow('Čas dne');
+  const todSeg = makeSegment([['morning','Ráno'],['afternoon','Odpoledne'],['evening','Večer'],['none','Žádný']], h.timeOfDay || 'none');
+  todRow.appendChild(todSeg);
+  g4.appendChild(todRow);
+
+  const skipRow = makeRow('Přeskočení');
+  const skipSeg = makeSegment([['0','0 dní'],['1','1 den'],['2','2 dny']], String(h.skipAllowance ?? 1));
+  skipRow.appendChild(skipSeg);
+  g4.appendChild(skipRow);
+
+  const catRow = makeRow('Kategorie');
+  const catInput = document.createElement('input');
+  catInput.className = 'hm-row__input';
+  catInput.value = h.category || '';
+  catInput.placeholder = 'Zdraví…';
+  catRow.appendChild(catInput);
+  g4.appendChild(catRow);
+
+  content.appendChild(g4);
+
+  // ── Group 5: Reminder ─────────────────────────────────────────────────────
+  const g5 = makeGroup('Připomínka');
+
+  const remindRow = makeRow('Upozornění');
+  const remindToggle = document.createElement('label');
+  remindToggle.className = 'hm-toggle';
+  const remindCheck = document.createElement('input');
+  remindCheck.type = 'checkbox';
+  remindCheck.checked = !!h.reminderEnabled;
+  const remindSlider = document.createElement('span');
+  remindSlider.className = 'hm-toggle__slider';
+  remindToggle.appendChild(remindCheck);
+  remindToggle.appendChild(remindSlider);
+  remindRow.appendChild(remindToggle);
+  g5.appendChild(remindRow);
+
+  const remindTimeRow = makeRow('Čas');
+  remindTimeRow.style.display = h.reminderEnabled ? '' : 'none';
+  const remindTimeInput = document.createElement('input');
+  remindTimeInput.className = 'hm-row__input hm-row__input--time';
+  remindTimeInput.type = 'time';
+  remindTimeInput.value = h.reminderTime || '08:00';
+  remindTimeRow.appendChild(remindTimeInput);
+  g5.appendChild(remindTimeRow);
+
+  remindCheck.addEventListener('change', () => {
+    remindTimeRow.style.display = remindCheck.checked ? '' : 'none';
+  });
+
+  content.appendChild(g5);
+
+  // ── Archive button (edit mode) ────────────────────────────────────────────
   if (!isNew) {
-    body.querySelector('#hm-archive').addEventListener('click', async () => {
+    const gDanger = document.createElement('div');
+    gDanger.className = 'hm-group--danger';
+    const archiveBtn = document.createElement('button');
+    archiveBtn.type = 'button';
+    archiveBtn.className = 'hm-danger-btn';
+    archiveBtn.textContent = 'Archivovat habit';
+    archiveBtn.addEventListener('click', async () => {
+      closeSheet();
       await window.api.habits.deleteHabit(h.id);
-      document.querySelector('.modal')?.remove();
       await reloadAndRenderToday(container, todayIso);
     });
+    gDanger.appendChild(archiveBtn);
+    content.appendChild(gDanger);
   }
 
-  openModal({
-    title: isNew ? 'Nový habit' : 'Upravit habit',
-    body,
-    submitLabel: isNew ? 'Přidat' : 'Uložit',
-    onSubmit: async () => {
-      const name = body.querySelector('#hm-name').value.trim();
-      if (!name) return;
+  // ── Emoji picker logic ────────────────────────────────────────────────────
+  function renderEmojiGrid(filter = '') {
+    const lower = filter.toLowerCase().trim();
+    const list  = lower
+      ? EMOJI_PALETTE.filter(([, tags]) => tags.split(' ').some(t => t.startsWith(lower)))
+      : EMOJI_PALETTE;
+    emojiGrid.innerHTML = list
+      .map(([e]) => `<button class="hm-emoji-cell" type="button">${e}</button>`)
+      .join('');
+    for (const cell of emojiGrid.querySelectorAll('.hm-emoji-cell')) {
+      cell.addEventListener('click', () => {
+        selectedIcon        = cell.textContent;
+        userPickedIcon      = true;
+        iconBtn.textContent = selectedIcon;
+        picker.style.display = 'none';
+      });
+    }
+  }
 
-      const typeVal  = body.querySelector('[name="hm-type"]:checked').value;
-      const freqVal  = body.querySelector('[name="hm-freq"]:checked').value;
-      const skipVal  = parseInt(body.querySelector('[name="hm-skip"]:checked').value, 10);
-      const todVal   = body.querySelector('[name="hm-tod"]:checked').value;
-      const remindOn = body.querySelector('#hm-remind').checked;
-
-      const updated = {
-        ...h,
-        name,
-        icon:      body.querySelector('#hm-icon').value.trim(),
-        color:     selectedColor,
-        type:      typeVal,
-        goal:      typeVal === 'counter' ? (parseInt(body.querySelector('#hm-goal').value, 10) || 1) : null,
-        frequency: freqVal === 'weekly'
-          ? { type: 'weekly', goal: parseInt(body.querySelector('#hm-freq-n').value, 10) || 3 }
-          : { type: 'daily' },
-        skipAllowance:   skipVal,
-        timeOfDay:       todVal,
-        category:        body.querySelector('#hm-cat').value.trim(),
-        reminderEnabled: remindOn,
-        reminderTime:    remindOn ? body.querySelector('#hm-remind-time').value : null,
-      };
-
-      const current = state.habits || [];
-      const newList = isNew
-        ? [...current, updated]
-        : current.map(x => x.id === updated.id ? updated : x);
-
-      await window.api.habits.saveHabits(newList);
-      document.querySelector('.modal')?.remove();
-      await reloadAndRenderToday(container, todayIso);
-    },
+  iconBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (picker.style.display !== 'none') { picker.style.display = 'none'; return; }
+    picker.style.display = '';
+    emojiSearch.value = '';
+    renderEmojiGrid();
+    requestAnimationFrame(() => emojiSearch.focus());
+    const closePicker = (ev) => {
+      if (!picker.contains(ev.target) && ev.target !== iconBtn) {
+        picker.style.display = 'none';
+        document.removeEventListener('mousedown', closePicker);
+      }
+    };
+    document.addEventListener('mousedown', closePicker);
   });
+
+  emojiSearch.addEventListener('input', () => renderEmojiGrid(emojiSearch.value));
+
+  nameInput.addEventListener('input', () => {
+    if (!userPickedIcon) {
+      const s = suggestEmoji(nameInput.value);
+      if (s) { selectedIcon = s; iconBtn.textContent = selectedIcon; }
+    }
+  });
+
+  renderEmojiGrid();
+
+  // ── Dynamic show/hide ─────────────────────────────────────────────────────
+  typeSeg.addEventListener('change', () => {
+    goalRow.style.display = typeSeg.getValue() === 'counter' ? '' : 'none';
+  });
+  freqSeg.addEventListener('change', () => {
+    freqNRow.style.display = freqSeg.getValue() === 'weekly' ? '' : 'none';
+  });
+
+  // ── Save ──────────────────────────────────────────────────────────────────
+  saveBtn.addEventListener('click', async () => {
+    const name = nameInput.value.trim();
+    if (!name) { nameInput.focus(); return; }
+
+    const updated = {
+      ...h,
+      name,
+      icon:      selectedIcon,
+      color:     selectedColor,
+      type:      typeSeg.getValue(),
+      goal:      typeSeg.getValue() === 'counter' ? (parseInt(goalInput.value, 10) || 1) : null,
+      frequency: freqSeg.getValue() === 'weekly'
+        ? { type: 'weekly', goal: parseInt(freqNSeg.getValue(), 10) || 3 }
+        : { type: 'daily' },
+      skipAllowance:   parseInt(skipSeg.getValue(), 10),
+      timeOfDay:       todSeg.getValue(),
+      category:        catInput.value.trim(),
+      reminderEnabled: remindCheck.checked,
+      reminderTime:    remindCheck.checked ? remindTimeInput.value : null,
+    };
+
+    const current = state.habits || [];
+    const newList = isNew
+      ? [...current, updated]
+      : current.map(x => x.id === updated.id ? updated : x);
+
+    await window.api.habits.saveHabits(newList);
+    closeSheet();
+    await reloadAndRenderToday(container, todayIso);
+  });
+
+  // ── Mount ─────────────────────────────────────────────────────────────────
+  backdrop.appendChild(sheet);
+  document.body.appendChild(backdrop);
+  requestAnimationFrame(() => nameInput.focus());
 }
 
 // ── Main export ───────────────────────────────────────────────────────────────

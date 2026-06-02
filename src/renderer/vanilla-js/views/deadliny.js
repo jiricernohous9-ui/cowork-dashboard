@@ -75,9 +75,9 @@ const PRIORITY_GROUP_LABELS = {
   normal: '⚪ Normální',
 };
 
-function openDeadlineModal(deadline, areas) {
+function openDeadlineModal(deadline, areas, prefill = {}) {
   const isNew = !deadline;
-  const d = deadline || { title: '', date: '', area: null, notes: '', priority: 'normal' };
+  const d = deadline || { title: '', date: '', area: null, notes: '', priority: 'normal', ...prefill };
   const body = document.createElement('div');
   body.innerHTML = `
     <div class="modal__row">
@@ -172,6 +172,10 @@ function openDeadlineModal(deadline, areas) {
                 if (gcalId) await window.api.deadliny.update(created.id, { gcalEventId: gcalId });
               } catch { /* GCal sync failure is non-fatal */ }
             }
+            // Sync to Google Tasks in background (don't block UI)
+            if (window.api.tasks && created) {
+              window.api.tasks.syncDeadline(created).catch(() => {});
+            }
           }
         } else {
           if (usingStore && window.api?.store) {
@@ -222,6 +226,11 @@ function openDeadlineModal(deadline, areas) {
                 if (gcalId) await window.api.deadliny.update(d.id, { gcalEventId: gcalId });
               }
             } catch { /* GCal sync failure is non-fatal */ }
+            // Sync to Google Tasks in background (don't block UI)
+            if (window.api.tasks) {
+              const updated = { ...d, ...data };
+              window.api.tasks.syncDeadline(updated).catch(() => {});
+            }
           }
         }
         resolve('saved');
@@ -230,6 +239,10 @@ function openDeadlineModal(deadline, areas) {
         // Delete GCal event if linked
         if (d.gcalEventId) {
           try { await window.api.calendar.deleteDeadlineEvent(d.gcalEventId); } catch { /* silent */ }
+        }
+        // Unsync from Google Tasks in background
+        if (window.api.tasks && d.googleTaskId) {
+          window.api.tasks.unsyncDeadline(d.googleTaskId).catch(() => {});
         }
         const usingStore = state.storeEnabled;
         if (usingStore && window.api?.store) {
@@ -258,6 +271,7 @@ function renderDeadlineItem(d, areas, today, root) {
       ${area ? `<div class="deadline-item__meta">${escapeHtml(area.label)}</div>` : ''}
     </div>
     <div class="deadline-item__badges">
+      ${d.googleTaskId ? '<span class="badge badge--tasks" title="Synced to Google Tasks">✓</span>' : ''}
       ${d.gcalEventId ? '<span class="badge badge--cal">🗓 GCal</span>' : ''}
       ${d.date ? `<span class="badge badge--${urg}">${escapeHtml(formatDate(d.date, today))}</span>` : '<span style="color:var(--text-ghost);font-size:12px">bez data</span>'}
     </div>
@@ -270,7 +284,7 @@ function renderDeadlineItem(d, areas, today, root) {
   return item;
 }
 
-function renderGcalItem(event) {
+function renderGcalItem(event, onAdd, onDismiss) {
   const item = document.createElement('div');
   item.className = 'deadline-item deadline-item--gcal';
   const time = event.isAllDay ? 'celý den'
@@ -281,8 +295,19 @@ function renderGcalItem(event) {
       <div style="color:var(--text-secondary);font-style:italic;font-size:13px">${escapeHtml(event.summary)}</div>
       <div class="deadline-item__meta">Google Calendar · ${escapeHtml(time)}</div>
     </div>
-    <span class="deadline-item__gcal-label">read-only</span>
+    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+      <button class="btn btn--sm gcal-to-deadline" title="Přidat do deadlinů" style="padding:2px 8px;font-size:13px">+ deadline</button>
+      <button class="btn btn--sm gcal-dismiss" title="Skrýt z deadlinů (event zůstane v kalendáři)" style="padding:2px 7px;font-size:14px;opacity:0.55">×</button>
+    </div>
   `;
+  item.querySelector('.gcal-to-deadline').addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (onAdd) await onAdd(event);
+  });
+  item.querySelector('.gcal-dismiss').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (onDismiss) onDismiss(event);
+  });
   return item;
 }
 
@@ -366,11 +391,36 @@ export async function renderDeadliny(root) {
   // Priority filter: 'all' | 'urgent' | 'high' | 'normal'
   let prioFilter = localStorage.getItem('deadliny-prio-filter') || 'all';
 
-  // Fetch GCal upcoming events (non-blocking — empty array if not connected)
+  // Fetch GCal upcoming events, filtering out user-dismissed ones
+  const dismissedGcalIds = new Set(
+    JSON.parse(localStorage.getItem('dismissed-gcal-ids') || '[]')
+  );
   let gcalEvents = [];
   try {
-    gcalEvents = await window.api.calendar.upcomingEvents(30);
+    const all = await window.api.calendar.upcomingEvents(30);
+    gcalEvents = all.filter(e => !dismissedGcalIds.has(e.id));
   } catch { /* silent */ }
+
+  // Convert a GCal event to a new local deadline (opens pre-filled modal)
+  const onAddGcal = async (event) => {
+    const dateStr = (event.start || '').slice(0, 10);
+    const result = await openDeadlineModal(null, areas, {
+      title: event.summary || '',
+      date:  dateStr,
+    });
+    if (result !== 'saved') return;
+    await refreshAll();
+    renderDeadliny(root);
+  };
+
+  // Dismiss a GCal event from the deadlines view (event stays in Google Calendar)
+  const onDismissGcal = (event) => {
+    const ids = JSON.parse(localStorage.getItem('dismissed-gcal-ids') || '[]');
+    if (!ids.includes(event.id)) ids.push(event.id);
+    localStorage.setItem('dismissed-gcal-ids', JSON.stringify(ids));
+    dismissedGcalIds.add(event.id);
+    render();
+  };
 
   const render = () => {
     // Count items per priority for chip badges
@@ -444,7 +494,7 @@ export async function renderDeadliny(root) {
 
       const merged = mergeByDate(items, gcalForGroup);
       for (const entry of merged) {
-        if (entry._isGcal) list.appendChild(renderGcalItem(entry));
+        if (entry._isGcal) list.appendChild(renderGcalItem(entry, onAddGcal, onDismissGcal));
         else list.appendChild(renderDeadlineItem(entry, areas, todayIso, root));
       }
       section.appendChild(list);

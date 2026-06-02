@@ -16,6 +16,7 @@ const STATUS_CHECKBOX = {
   todo:  '[ ]',
   doing: '[/]',
   done:  '[x]',
+  archived: '[-]',
 };
 
 /**
@@ -31,7 +32,7 @@ function findTaskLineIndex(lines, taskId) {
   const escaped = taskId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`<!-- id:${escaped}(?:\\s|--)`);
   for (let i = 0; i < lines.length; i++) {
-    if (/^- \[[ x/]\] /.test(lines[i]) && re.test(lines[i])) return i;
+    if (/^- \[[ x/\-]\] /.test(lines[i]) && re.test(lines[i])) return i;
   }
   return -1;
 }
@@ -65,8 +66,8 @@ export function updateTaskStatus(text, taskId, newStatus) {
   const idx = findTaskLineIndex(lines, taskId);
   if (idx === -1) return text;
 
-  // Replace only the checkbox portion: - [ ], - [/], - [x]
-  lines[idx] = lines[idx].replace(/^(- )\[[ x/]\]( )/, `$1${STATUS_CHECKBOX[newStatus]}$2`);
+  // Replace only the checkbox portion: - [ ], - [/], - [x], - [-]
+  lines[idx] = lines[idx].replace(/^(- )\[[ x/\-]\]( )/, `$1${STATUS_CHECKBOX[newStatus]}$2`);
   return lines.join('\n');
 }
 
@@ -118,9 +119,9 @@ function _updateLineField(line, field, value) {
 // --- title -----------------------------------------------------------------
 
 function _updateTitle(line, newTitle) {
-  // Capture: prefix "- [x] ", then old title, then rest from first marker
+  // Capture: prefix "- [x] " or "- [-] ", then old title, then rest from first marker
   // Markers: >, #word, ⚡, 🔥, <!--
-  const prefixMatch = line.match(/^(- \[[ x/]\] )/);
+  const prefixMatch = line.match(/^(- \[[ x/\-]\] )/);
   if (!prefixMatch) return line;
   const prefix = prefixMatch[1];
   const rest = line.slice(prefix.length);

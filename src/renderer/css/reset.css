@@ -1,8 +1,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; height: 100%; }
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
-  font-size: 14px; line-height: 1.5; color: #1e293b; background: #f8fafc;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+  font-size: 14px; line-height: 1.5; color: #f5f5f7; background: #1c1c1e;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
